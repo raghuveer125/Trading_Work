@@ -1,12 +1,20 @@
 """
-Canonical Layer 5: derivatives-aware strategy engine.
+Canonical Layer 5: hardened, config-driven strategy engine.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+import hashlib
 import math
 from typing import Any, Protocol
+
+from bdts.strategy.config import (
+    EngineDedupeConfig,
+    StrategyConfigManager,
+    StrategyDefinition,
+    default_layer5_config,
+)
 
 
 def _parse_ts(value: str | datetime) -> datetime:
@@ -22,6 +30,10 @@ def _bucket_1m(ts: datetime) -> datetime:
 
 def _clip(x: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, x))
+
+
+def _normalize_signed(score: float) -> float:
+    return _clip((score + 1.0) / 2.0, 0.0, 1.0)
 
 
 @dataclass(frozen=True)
@@ -49,47 +61,28 @@ class StrategySnapshot:
 class StrategySignal:
     timestamp: datetime
     strategy_name: str
+    variant_id: str
+    config_version: str
     symbol: str
     strike: float
     option_type: str
     signal_type: str
     confidence_score: float
     context: dict[str, Any]
+    trace: dict[str, Any]
     tags: tuple[str, ...]
 
 
 class StrategyPlugin(Protocol):
     name: str
+    variant_id: str
 
     def analyze(self, snapshot: StrategySnapshot) -> StrategySignal | None: ...
-
-
-@dataclass
-class DerivativesStrategyConfig:
-    min_confidence_score: float = 55.0
-    cooldown_minutes: int = 10
-    max_pain_far_points: float = 120.0
-    max_pain_near_points: float = 40.0
-    gamma_wall_near_points: float = 50.0
-    # Must be config-driven, not hardcoded in logic.
-    weights: dict[str, float] = field(
-        default_factory=lambda: {
-            "momentum_score": 0.30,
-            "oi_signal_strength": 0.25,
-            "gamma_alignment": 0.20,
-            "mean_reversion_bias": 0.15,
-            "pcr_bias": 0.10,
-        }
-    )
 
 
 def compute_max_pain_efficient(contracts: list[dict[str, Any]]) -> float | None:
     """
     O(n log n) max-pain by strike using prefix/suffix cumulative sums.
-
-    Input rows can be either:
-    - {"strike": ..., "option_type"/"side": "CE|PE", "oi": ...}
-    - {"strike": ..., "ce_oi": ..., "pe_oi": ...}
     """
     by_strike: dict[float, dict[str, float]] = {}
     for row in contracts:
@@ -141,51 +134,76 @@ def compute_max_pain_efficient(contracts: list[dict[str, Any]]) -> float | None:
 
 
 class DerivativesAwareStrategy:
-    name = "derivatives_aware_v1"
+    name = "derivatives_aware"
 
-    def __init__(self, config: DerivativesStrategyConfig | None = None) -> None:
-        self._cfg = config or DerivativesStrategyConfig()
+    def __init__(
+        self,
+        variant_id: str,
+        config_version: str,
+        strategy_config: dict[str, Any],
+        confidence_config: dict[str, Any],
+    ) -> None:
+        self.variant_id = variant_id
+        self._cfgv = config_version
+        self._scfg = strategy_config
+        self._ccfg = confidence_config
 
     def analyze(self, snapshot: StrategySnapshot) -> StrategySignal | None:
         if snapshot.missing_flags.price_features_missing or snapshot.missing_flags.oi_features_missing:
             return None
 
-        momentum_score = self._momentum(snapshot.price_features)
-        oi_signal_strength = self._oi_signal_strength(snapshot.oi_features)
-        gamma_alignment = self._gamma_alignment(snapshot.oi_features, snapshot.distance_to_gamma_wall)
-        mean_reversion_bias = self._mean_reversion(snapshot.distance_to_max_pain)
-        pcr_bias = self._pcr_bias(snapshot.oi_features)
+        thresholds = dict(self._scfg.get("thresholds", {}))
+        min_active = int(self._scfg.get("min_active_features", 2))
+        min_conf = float(self._ccfg.get("min_confidence_score", 0.55))
+        weights = dict(self._ccfg.get("weights", {}))
 
-        components = {
-            "momentum_score": momentum_score,
-            "oi_signal_strength": oi_signal_strength,
-            "gamma_alignment": gamma_alignment,
-            "mean_reversion_bias": mean_reversion_bias,
-            "pcr_bias": pcr_bias,
+        component_scores = {
+            "momentum": self._momentum(snapshot.price_features, thresholds),
+            "oi": self._oi_signal_strength(snapshot.oi_features),
+            "gamma": self._gamma_alignment(snapshot.oi_features, snapshot.distance_to_gamma_wall, thresholds),
+            "mean_reversion": self._mean_reversion(snapshot.distance_to_max_pain, thresholds),
+            "pcr": self._pcr_bias(snapshot.oi_features, thresholds),
         }
-        # Avoid single-feature decisions.
-        participating = sum(1 for v in components.values() if abs(v) >= 0.2)
-        if participating < 2:
+        active = sum(1 for v in component_scores.values() if abs(v) >= 0.2)
+        if active < min_active:
             return None
 
-        raw = 0.0
-        for key, value in components.items():
-            raw += self._cfg.weights.get(key, 0.0) * value
-        raw = _clip(raw, -1.0, 1.0)
-        confidence = round(abs(raw) * 100.0, 2)
-        if confidence < self._cfg.min_confidence_score:
+        signed, normalized = _weighted_scores(component_scores, weights)
+        if normalized < min_conf:
             return None
 
-        signal_type = "BUY" if raw > 0 else "SELL"
-        tags = self._tags(snapshot, signal_type)
+        direction = "BUY" if signed >= 0 else "SELL"
+        tags, rules = self._tag_and_rules(snapshot, direction, thresholds, component_scores)
+        trace = {
+            "inputs": {
+                "rsi": _extract_indicator(snapshot.price_features, "rsi_14", "rsi"),
+                "ema_trend": _ema_trend(snapshot.price_features),
+                "pcr": float(snapshot.oi_features.get("pcr_oi", 0.0) or 0.0),
+                "gamma_wall": snapshot.gamma_wall,
+                "distance_to_max_pain": snapshot.distance_to_max_pain,
+                "distance_to_gamma_wall": snapshot.distance_to_gamma_wall,
+            },
+            "rules_triggered": rules,
+            "scores": {
+                "momentum_score": round(_normalize_signed(component_scores["momentum"]), 4),
+                "oi_score": round(_normalize_signed(component_scores["oi"]), 4),
+                "gamma_score": round(_normalize_signed(component_scores["gamma"]), 4),
+                "mean_reversion_score": round(_normalize_signed(component_scores["mean_reversion"]), 4),
+                "pcr_score": round(_normalize_signed(component_scores["pcr"]), 4),
+            },
+            "final_confidence": round(normalized, 4),
+        }
+
         return StrategySignal(
             timestamp=snapshot.timestamp,
             strategy_name=self.name,
+            variant_id=self.variant_id,
+            config_version=self._cfgv,
             symbol=snapshot.symbol,
             strike=snapshot.strike,
             option_type=snapshot.option_type,
-            signal_type=signal_type,
-            confidence_score=confidence,
+            signal_type=direction,
+            confidence_score=round(normalized, 4),
             context={
                 "rsi": _extract_indicator(snapshot.price_features, "rsi_14", "rsi"),
                 "ema_trend": _ema_trend(snapshot.price_features),
@@ -195,104 +213,223 @@ class DerivativesAwareStrategy:
                 "gamma_wall": snapshot.gamma_wall,
                 "distance_to_gamma_wall": snapshot.distance_to_gamma_wall,
             },
+            trace=trace,
             tags=tuple(sorted(tags)),
         )
 
-    def _momentum(self, price_features: dict[str, Any]) -> float:
-        ema_fast = _extract_indicator(price_features, "ema_9", "ema_8")
-        ema_slow = _extract_indicator(price_features, "ema_21", "ema_20")
+    def _momentum(self, price_features: dict[str, Any], thresholds: dict[str, Any]) -> float:
+        ema_fast_key = str(thresholds.get("ema_fast_key", "ema_9"))
+        ema_slow_key = str(thresholds.get("ema_slow_key", "ema_21"))
+        rsi_overbought = float(thresholds.get("rsi_overbought", 60.0))
+        rsi_oversold = float(thresholds.get("rsi_oversold", 40.0))
+        ema_fast = _extract_indicator(price_features, ema_fast_key)
+        ema_slow = _extract_indicator(price_features, ema_slow_key)
         rsi = _extract_indicator(price_features, "rsi_14", "rsi")
         score = 0.0
         if ema_fast is not None and ema_slow is not None:
-            if ema_fast > ema_slow:
-                score += 0.75
-            elif ema_fast < ema_slow:
-                score -= 0.75
+            score += 0.7 if ema_fast > ema_slow else -0.7 if ema_fast < ema_slow else 0.0
         if rsi is not None:
-            if rsi >= 60:
-                score += 0.25
-            elif rsi <= 40:
-                score -= 0.25
+            score += 0.3 if rsi >= rsi_overbought else -0.3 if rsi <= rsi_oversold else 0.0
         return _clip(score, -1.0, 1.0)
 
     def _oi_signal_strength(self, oi_features: dict[str, Any]) -> float:
+        mapping = {
+            "LONG_BUILDUP": 0.7,
+            "SHORT_COVERING": 0.5,
+            "SHORT_BUILDUP": -0.7,
+            "LONG_UNWINDING": -0.5,
+        }
         tags = {str(x).upper() for x in oi_features.get("signals", [])}
         score = 0.0
-        if "LONG_BUILDUP" in tags:
-            score += 0.7
-        if "SHORT_COVERING" in tags:
-            score += 0.5
-        if "SHORT_BUILDUP" in tags:
-            score -= 0.7
-        if "LONG_UNWINDING" in tags:
-            score -= 0.5
+        for tag, w in mapping.items():
+            if tag in tags:
+                score += w
         return _clip(score, -1.0, 1.0)
 
-    def _gamma_alignment(self, oi_features: dict[str, Any], distance_to_gamma_wall: float | None) -> float:
+    def _gamma_alignment(
+        self,
+        oi_features: dict[str, Any],
+        distance_to_gamma_wall: float | None,
+        thresholds: dict[str, Any],
+    ) -> float:
+        near_points = float(thresholds.get("gamma_wall_near_points", 50.0))
         signals = {str(x).upper() for x in oi_features.get("signals", [])}
         score = 0.0
         if "GAMMA_BREAKOUT" in signals:
             score += 0.8
         if "NEGATIVE_GEX" in signals:
-            score += 0.25
+            score += 0.2
         if "GAMMA_WALL" in signals:
-            score -= 0.35
-        if distance_to_gamma_wall is not None and abs(distance_to_gamma_wall) <= self._cfg.gamma_wall_near_points:
-            score -= 0.25
+            score -= 0.3
+        if distance_to_gamma_wall is not None and abs(distance_to_gamma_wall) <= near_points:
+            score -= 0.2
         return _clip(score, -1.0, 1.0)
 
-    def _mean_reversion(self, distance_to_max_pain: float | None) -> float:
+    def _mean_reversion(self, distance_to_max_pain: float | None, thresholds: dict[str, Any]) -> float:
         if distance_to_max_pain is None:
             return 0.0
-        if distance_to_max_pain >= self._cfg.max_pain_far_points:
+        far_points = float(thresholds.get("max_pain_far_points", 120.0))
+        near_points = float(thresholds.get("max_pain_near_points", 40.0))
+        if distance_to_max_pain >= far_points:
             return -0.7
-        if distance_to_max_pain <= -self._cfg.max_pain_far_points:
+        if distance_to_max_pain <= -far_points:
             return 0.7
-        if abs(distance_to_max_pain) <= self._cfg.max_pain_near_points:
+        if abs(distance_to_max_pain) <= near_points:
             return -0.1
         return 0.0
 
-    def _pcr_bias(self, oi_features: dict[str, Any]) -> float:
+    def _pcr_bias(self, oi_features: dict[str, Any], thresholds: dict[str, Any]) -> float:
         pcr = float(oi_features.get("pcr_oi", 0.0) or 0.0)
-        if pcr >= 1.1:
+        bull = float(thresholds.get("pcr_bullish_min", 1.1))
+        bear = float(thresholds.get("pcr_bearish_max", 0.9))
+        if pcr >= bull:
             return 0.4
-        if pcr <= 0.9 and pcr > 0:
+        if pcr > 0 and pcr <= bear:
             return -0.4
         return 0.0
 
-    def _tags(self, snapshot: StrategySnapshot, signal_type: str) -> set[str]:
+    def _tag_and_rules(
+        self,
+        snapshot: StrategySnapshot,
+        direction: str,
+        thresholds: dict[str, Any],
+        scores: dict[str, float],
+    ) -> tuple[set[str], list[str]]:
         tags: set[str] = set()
-        if snapshot.distance_to_max_pain is not None and abs(snapshot.distance_to_max_pain) >= self._cfg.max_pain_far_points:
-            tags.add("MEAN_REVERSION")
-        if snapshot.distance_to_gamma_wall is not None:
-            if abs(snapshot.distance_to_gamma_wall) <= self._cfg.gamma_wall_near_points:
-                tags.add("GAMMA_SUPPORT" if signal_type == "BUY" else "GAMMA_RESISTANCE")
-        oi_tags = {str(x).upper() for x in snapshot.oi_features.get("signals", [])}
-        if "GAMMA_BREAKOUT" in oi_tags:
+        rules: list[str] = []
+        if scores["momentum"] > 0:
+            rules.append("EMA_BULLISH")
+        elif scores["momentum"] < 0:
+            rules.append("EMA_BEARISH")
+        if scores["oi"] > 0:
+            rules.append("OI_BULLISH")
+        elif scores["oi"] < 0:
+            rules.append("OI_BEARISH")
+        if scores["gamma"] > 0:
+            rules.append("GAMMA_BREAKOUT")
             tags.add("GAMMA_BREAKOUT")
-        return tags
+        if snapshot.distance_to_max_pain is not None and abs(snapshot.distance_to_max_pain) >= float(
+            thresholds.get("max_pain_far_points", 120.0)
+        ):
+            tags.add("MEAN_REVERSION")
+            rules.append("MAX_PAIN_EXTREME")
+        if snapshot.distance_to_gamma_wall is not None and abs(snapshot.distance_to_gamma_wall) <= float(
+            thresholds.get("gamma_wall_near_points", 50.0)
+        ):
+            tags.add("GAMMA_SUPPORT" if direction == "BUY" else "GAMMA_RESISTANCE")
+            rules.append("GAMMA_WALL_NEAR")
+        return tags, rules
+
+
+class GammaBreakoutStrategy:
+    name = "gamma_breakout"
+
+    def __init__(self, variant_id: str, config_version: str, strategy_config: dict[str, Any], confidence_config: dict[str, Any]) -> None:
+        self.variant_id = variant_id
+        self._cfgv = config_version
+        self._scfg = strategy_config
+        self._ccfg = confidence_config
+
+    def analyze(self, snapshot: StrategySnapshot) -> StrategySignal | None:
+        signals = {str(x).upper() for x in snapshot.oi_features.get("signals", [])}
+        if "GAMMA_BREAKOUT" not in signals:
+            return None
+        thresholds = dict(self._scfg.get("thresholds", {}))
+        max_dist = float(thresholds.get("gamma_wall_breakout_distance", 120.0))
+        if snapshot.distance_to_gamma_wall is not None and abs(snapshot.distance_to_gamma_wall) > max_dist:
+            return None
+
+        direction = "BUY" if (_ema_trend(snapshot.price_features) == "up") else "SELL"
+        confidence = float(self._ccfg.get("gamma_breakout_confidence", 0.65))
+        if confidence < float(self._ccfg.get("min_confidence_score", 0.55)):
+            return None
+        trace = {
+            "inputs": {
+                "ema_trend": _ema_trend(snapshot.price_features),
+                "distance_to_gamma_wall": snapshot.distance_to_gamma_wall,
+            },
+            "rules_triggered": ["GAMMA_BREAKOUT"],
+            "scores": {"gamma_score": confidence},
+            "final_confidence": confidence,
+        }
+        return StrategySignal(
+            timestamp=snapshot.timestamp,
+            strategy_name=self.name,
+            variant_id=self.variant_id,
+            config_version=self._cfgv,
+            symbol=snapshot.symbol,
+            strike=snapshot.strike,
+            option_type=snapshot.option_type,
+            signal_type=direction,
+            confidence_score=round(confidence, 4),
+            context={
+                "ema_trend": _ema_trend(snapshot.price_features),
+                "gamma_wall": snapshot.gamma_wall,
+                "distance_to_gamma_wall": snapshot.distance_to_gamma_wall,
+                "max_pain_strike": snapshot.oi_features.get("max_pain_strike"),
+                "distance_to_max_pain": snapshot.distance_to_max_pain,
+            },
+            trace=trace,
+            tags=("GAMMA_BREAKOUT",),
+        )
+
+
+class StrategyRegistry:
+    def __init__(self, config_manager: StrategyConfigManager) -> None:
+        self._cfg = config_manager
+        self._factories = {
+            "derivatives_aware": DerivativesAwareStrategy,
+            "gamma_breakout": GammaBreakoutStrategy,
+        }
+
+    def enabled_definitions(self) -> list[StrategyDefinition]:
+        return [x for x in self._cfg.strategies if x.enabled and x.name in self._factories]
+
+    def build_plugin(self, definition: StrategyDefinition, variant_id: str) -> StrategyPlugin:
+        factory = self._factories[definition.name]
+        variant_cfg = next((v.config for v in definition.variants if v.variant_id == variant_id), {})
+        merged = _deep_merge(dict(definition.config), dict(variant_cfg))
+        return factory(
+            variant_id=variant_id,
+            config_version=self._cfg.config_version,
+            strategy_config=merged,
+            confidence_config=self._cfg.confidence_config,
+        )
+
+
+@dataclass(frozen=True)
+class _LastSignalState:
+    timestamp: datetime
+    price: float | None
 
 
 class StrategyEngine:
     """
-    Layer 5 orchestrator:
-    - time-aligned merge of Layer 4a + 4b features
-    - derived max-pain/gamma fields
-    - plugin analyze(snapshot) dispatch
-    - per-interval dedupe + cooldown
+    Layer 5 orchestrator with:
+    - config reload
+    - dynamic strategy registry
+    - deterministic A/B routing
+    - explainable signal contract
+    - dedupe + cooldown with move-based override
     """
 
-    def __init__(
-        self,
-        strategies: list[StrategyPlugin] | None = None,
-        config: DerivativesStrategyConfig | None = None,
-    ) -> None:
-        self._config = config or DerivativesStrategyConfig()
-        self._strategies: list[StrategyPlugin] = strategies or [DerivativesAwareStrategy(self._config)]
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
+        self._cfg_mgr = StrategyConfigManager(config or default_layer5_config())
+        self._registry = StrategyRegistry(self._cfg_mgr)
+        self._plugins: dict[tuple[str, str], StrategyPlugin] = {}
         self._price_frames: dict[tuple[str, datetime], list[dict[str, Any]]] = {}
         self._oi_frames: dict[tuple[str, datetime], dict[str, Any]] = {}
-        self._last_signal_at: dict[tuple[str, str, str, float, str, str], datetime] = {}
-        self._seen_interval_keys: set[tuple[str, datetime, str, float, str, str, str]] = set()
+        self._last_signal_state: dict[tuple[str, str, str, float, str, str], _LastSignalState] = {}
+        self._seen_interval_keys: set[tuple[str, str, datetime, str, float, str, str]] = set()
+
+    @property
+    def config_version(self) -> str:
+        return self._cfg_mgr.config_version
+
+    def reload_config(self, config: dict[str, Any]) -> None:
+        self._cfg_mgr.reload(config)
+        self._registry = StrategyRegistry(self._cfg_mgr)
+        self._plugins.clear()
 
     def process_market_event(self, event: dict[str, Any]) -> list[StrategySignal]:
         stream = str(event.get("stream", "")).strip()
@@ -314,7 +451,6 @@ class StrategyEngine:
             payload["index"] = index
             self._oi_frames[(index, bucket)] = payload
             return self._evaluate_bucket(index, bucket)
-
         return []
 
     def _evaluate_bucket(self, index: str, bucket: datetime) -> list[StrategySignal]:
@@ -323,17 +459,23 @@ class StrategyEngine:
         if not prices or oi is None:
             return []
 
-        signals: list[StrategySignal] = []
+        emitted: list[StrategySignal] = []
         for price in prices:
-            snapshot = self._build_snapshot(bucket=bucket, price=price, oi=oi)
-            for strategy in self._strategies:
-                signal = strategy.analyze(snapshot)
+            snapshot = self._build_snapshot(bucket, price, oi)
+            for definition in self._registry.enabled_definitions():
+                variant_id = self._route_variant(definition, snapshot)
+                plugin_key = (definition.name, variant_id)
+                plugin = self._plugins.get(plugin_key)
+                if plugin is None:
+                    plugin = self._registry.build_plugin(definition, variant_id)
+                    self._plugins[plugin_key] = plugin
+                signal = plugin.analyze(snapshot)
                 if signal is None:
                     continue
-                if not self._should_emit(signal):
+                if not self._should_emit(signal, snapshot):
                     continue
-                signals.append(signal)
-        return signals
+                emitted.append(signal)
+        return emitted
 
     def _build_snapshot(self, bucket: datetime, price: dict[str, Any], oi: dict[str, Any]) -> StrategySnapshot:
         symbol = str(price.get("symbol", ""))
@@ -365,39 +507,57 @@ class StrategyEngine:
             distance_to_max_pain=dist_max_pain,
             gamma_wall=gamma_wall,
             distance_to_gamma_wall=dist_gamma_wall,
-            missing_flags=MissingDataFlags(
-                price_features_missing=False,
-                oi_features_missing=False,
-            ),
+            missing_flags=MissingDataFlags(price_features_missing=False, oi_features_missing=False),
         )
 
-    def _should_emit(self, signal: StrategySignal) -> bool:
+    def _route_variant(self, definition: StrategyDefinition, snapshot: StrategySnapshot) -> str:
+        variants = definition.variants
+        if len(variants) == 1:
+            return variants[0].variant_id
+        key = f"{definition.name}|{snapshot.symbol}|{snapshot.strike}|{snapshot.timestamp.isoformat()}"
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        bucket = int(digest[:8], 16) % 100
+        cursor = 0
+        for variant in variants:
+            cursor += variant.traffic_pct
+            if bucket < cursor:
+                return variant.variant_id
+        return variants[-1].variant_id
+
+    def _should_emit(self, signal: StrategySignal, snapshot: StrategySnapshot) -> bool:
         interval_key = (
             signal.strategy_name,
+            signal.variant_id,
             _bucket_1m(signal.timestamp),
             signal.symbol,
             signal.strike,
             signal.option_type,
             signal.signal_type,
-            str(signal.context.get("max_pain_strike")),
         )
         if interval_key in self._seen_interval_keys:
             return False
 
+        dedupe = self._cfg_mgr.dedupe_config
         cooldown_key = (
             signal.strategy_name,
+            signal.variant_id,
             signal.symbol,
-            signal.option_type,
             signal.strike,
+            signal.option_type,
             signal.signal_type,
-            str(signal.context.get("max_pain_strike")),
         )
-        last = self._last_signal_at.get(cooldown_key)
-        if last is not None and signal.timestamp < (last + timedelta(minutes=self._config.cooldown_minutes)):
-            return False
+        last = self._last_signal_state.get(cooldown_key)
+        now_price = _extract_price(snapshot.price_features)
+        if last is not None:
+            blocked_until = last.timestamp + timedelta(minutes=dedupe.cooldown_minutes)
+            if signal.timestamp < blocked_until:
+                if now_price is None or last.price is None:
+                    return False
+                if abs(now_price - last.price) < dedupe.min_price_move_for_repeat_signal:
+                    return False
 
         self._seen_interval_keys.add(interval_key)
-        self._last_signal_at[cooldown_key] = signal.timestamp
+        self._last_signal_state[cooldown_key] = _LastSignalState(timestamp=signal.timestamp, price=now_price)
         return True
 
 
@@ -428,7 +588,6 @@ def _extract_strike(symbol: str) -> float | None:
     digits = "".join(ch for ch in symbol if ch.isdigit())
     if not digits:
         return None
-    # Take last 5 digits for common Indian option symbols.
     token = digits[-5:]
     try:
         return float(token)
@@ -458,3 +617,40 @@ def _extract_gamma_wall(oi_features: dict[str, Any]) -> float | None:
         except Exception:
             return None
     return None
+
+
+def _weighted_scores(components: dict[str, float], weights: dict[str, float]) -> tuple[float, float]:
+    raw_total = 0.0
+    normalized_total = 0.0
+    weight_total = 0.0
+    for key, score in components.items():
+        w = float(weights.get(key, 0.0))
+        if w <= 0:
+            continue
+        s = _clip(score, -1.0, 1.0)
+        raw_total += w * s
+        normalized_total += w * _normalize_signed(s)
+        weight_total += w
+    if weight_total <= 0:
+        return 0.0, 0.0
+    return raw_total / weight_total, normalized_total / weight_total
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def _extract_price(price_features: dict[str, Any]) -> float | None:
+    value = price_features.get("close", price_features.get("ltp"))
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except Exception:
+        return None

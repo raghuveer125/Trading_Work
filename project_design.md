@@ -431,7 +431,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 4a | Candle Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Candle/indicator engine, auto-heal, 5m rollup, warmup-safe features, and publisher contract completed (136/136 tests passing). |
 | 4b | OI Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | PCR/MaxPain/OI metrics + internal Greeks + 1m dedupe/state + quality flags + publisher contract implemented (142/142 tests passing). |
 | 4c | DB Writer | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Non-blocking buffered DB writer + topic router + dedupe/idempotency + sink contract tests completed (148/148 tests passing). |
-| 5 | Strategy Engine | 2 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Derivatives-aware strategy contract added: 4a+4b time-aligned snapshots, max-pain/gamma derived fields, weighted confidence, dedupe/cooldown, and signals.raw publisher (155/155 tests passing). |
+| 5 | Strategy Engine | 2 | ✅ DONE | 2026-03-28 | 2026-03-28 | Hardened Layer 5 completed: runtime config reload, dynamic registry, deterministic A/B variants, explainability trace, config-driven confidence + dedupe/cooldown, and signals.raw publisher (156/156 tests passing). |
 | 6 | Strategy Lifecycle Manager | 2 | ⬜ NOT STARTED | — | — | — |
 | 7 | Capital Allocation Layer | 2 | ⬜ NOT STARTED | — | — | — |
 | 8 | Risk Engine | 2 | ⬜ NOT STARTED | — | — | — |
@@ -810,7 +810,7 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
-## Layer 5 Detail — Strategy Engine (In Progress)
+## Layer 5 Detail — Strategy Engine ✅
 
 **Completed in this slice**
 - [x] Added canonical Layer 5 strategy models (`StrategySnapshot`, `StrategySignal`)
@@ -835,18 +835,26 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 - [x] Added Layer 5 dedupe + cooldown rules:
   - [x] per-interval duplicate suppression
   - [x] cooldown block for repeat direction/state
+- [x] Added Layer 5 hardening contract:
+  - [x] runtime config reload without restart (`StrategyEngine.reload_config`)
+  - [x] centralized config validation + versioning (`StrategyConfigManager`)
+  - [x] dynamic strategy registry with enable/disable support
+  - [x] deterministic A/B routing via hash(symbol+strike+timestamp)
+  - [x] variant-aware output (`variant_id`, `config_version`)
+  - [x] complete explainability trace:
+    - [x] `trace.inputs`
+    - [x] `trace.rules_triggered`
+    - [x] `trace.scores`
+    - [x] `trace.final_confidence`
+  - [x] config-driven confidence engine (normalized 0..1 weighted sum)
+  - [x] config-driven dedupe/cooldown with price-move override for repeat signal
 - [x] Added signal publisher contract (`StrategySignalPublisher`) to:
   - [x] `market.<index>.signals.raw`
 - [x] Added canonical Layer 5 tests (`tests/test_layer5_strategy_engine.py`)
 
 **Tests**
-- [x] Layer 5 tests: 7/7 passing
-- [x] Full regression suite: 155/155 passing after Layer 5 strategy extension
-
-**Pending to mark Layer 5 DONE**
-- [ ] Add multi-strategy registry loading from config
-- [ ] Add deterministic A/B strategy routing hooks
-- [ ] Add richer explanation payload for threshold-level debug traces
+- [x] Layer 5 tests: 8/8 passing
+- [x] Full regression suite: 156/156 passing after Layer 5 hardening
 
 ---
 
@@ -894,6 +902,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-28 | Layer 4b Greeks must be computed internally (Black-Scholes baseline) | Removes external API dependency, keeps replay deterministic, and preserves consistent feature generation across live and backtest modes. |
 | 2026-03-28 | Layer 4c uses non-blocking buffered writes with deterministic topic-to-sink routing | Prevents ingest stalls during downstream DB latency while keeping replay/idempotency behavior testable and reproducible. |
 | 2026-03-28 | Layer 5 consumes merged 4a + 4b snapshots with derivatives-aware scoring | Ensures signal decisions use both price and positioning context (Max Pain/Gamma/OI), improving explainability and reducing single-feature bias. |
+| 2026-03-28 | Layer 5 hardened as config-first registry with deterministic A/B + explainability trace | Enables runtime tuning and controlled experimentation without redeploy while keeping every emitted signal reproducible and debuggable. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
