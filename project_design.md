@@ -428,7 +428,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 1 | Data Ingestion Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Typed models + fetchers + normalizer + Layer 1->2 orchestration pipeline implemented. |
 | 2 | Data Validation Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | ValidationService integrated into ingestion pipeline (schema/zero-price/stale checks active before publish). |
 | 3 | Message Bus (Kafka) | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Producer contract + key strategy + retry/idempotency + consumer contract tests completed (120/120 tests passing). |
-| 4a | Candle Processor | 1 | ⬜ NOT STARTED | — | — | — |
+| 4a | Candle Processor | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | 1m candle builder + EMA/RSI/ATR/VWAP/HH-LL baseline implemented with tests. |
 | 4b | OI Processor | 1 | ⬜ NOT STARTED | — | — | — |
 | 4c | DB Writer | 1 | ⬜ NOT STARTED | — | — | — |
 | 5 | Strategy Engine | 2 | ⬜ NOT STARTED | — | — | — |
@@ -631,6 +631,32 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 **DONE Criteria** ✅
 - [x] Kafka publish path is contract-first, testable, and resilient (retry/idempotency)
 - [x] Downstream processor contract checks exist and are validated in tests
+
+---
+
+## Layer 4a Detail — Candle Processor (In Progress)
+
+**Completed in this slice**
+- [x] Added `Tick` and `Candle` models for processor contract
+- [x] Added 1-minute candle aggregation (`CandleBuilder`)
+- [x] Added baseline indicator functions:
+  - [x] `ema`
+  - [x] `rsi`
+  - [x] `atr`
+  - [x] `hh_ll`
+- [x] Added VWAP calculation in candle build path
+- [x] Exported Layer 4a processor API in `bdts.processors`
+- [x] Added canonical Layer 4a test suite (`tests/test_layer4a_candle_processor.py`)
+
+**Tests**
+- [x] Layer 4a tests: 6/6 passing
+- [x] Full regression suite: 126/126 passing after Layer 4a baseline
+
+**Pending to mark Layer 4a DONE**
+- [ ] Add rolling multi-candle processing pipeline from Kafka events
+- [ ] Add 5-minute candle rollup and consistency checks against 1-minute candles
+- [ ] Add indicator warmup handling and NaN-safe output contract
+- [ ] Add publisher contract from Layer 4a output to downstream strategy topics
 
 ---
 
