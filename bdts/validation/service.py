@@ -25,10 +25,27 @@ class ValidationService:
     - Stale timestamp reject
     """
 
-    def __init__(self, max_staleness_seconds: int = 30) -> None:
+    def __init__(
+        self,
+        max_staleness_seconds: int = 30,
+        max_spread_pct: float = 5.0,
+        min_iv: float = 0.01,
+        max_iv: float = 500.0,
+        max_oi_change_ratio: float = 5.0,
+    ) -> None:
         if max_staleness_seconds < 1:
             raise ValueError("max_staleness_seconds must be >= 1")
+        if max_spread_pct <= 0:
+            raise ValueError("max_spread_pct must be > 0")
+        if min_iv < 0 or max_iv <= min_iv:
+            raise ValueError("invalid IV range configuration")
+        if max_oi_change_ratio <= 0:
+            raise ValueError("max_oi_change_ratio must be > 0")
         self._max_staleness = timedelta(seconds=max_staleness_seconds)
+        self._max_spread_pct = max_spread_pct
+        self._min_iv = min_iv
+        self._max_iv = max_iv
+        self._max_oi_change_ratio = max_oi_change_ratio
 
     def validate(self, payload: Any, now: datetime | None = None) -> ValidationReport:
         timestamp_now = now or datetime.now(timezone.utc)
@@ -36,6 +53,7 @@ class ValidationService:
 
         issues.extend(self._validate_schema(payload))
         issues.extend(self._validate_zero_price(payload))
+        issues.extend(self._validate_market_sanity(payload))
         issues.extend(self._validate_stale_timestamp(payload, timestamp_now))
 
         return ValidationReport(
@@ -115,6 +133,69 @@ class ValidationService:
                 )
             for idx, contract in enumerate(payload.contracts):
                 contract_issues = self._validate_zero_price(contract)
+                issues.extend(
+                    ValidationIssue(
+                        code=i.code,
+                        field=f"contracts[{idx}].{i.field}" if i.field else f"contracts[{idx}]",
+                        message=i.message,
+                    )
+                    for i in contract_issues
+                )
+        return issues
+
+    def _validate_market_sanity(self, payload: Any) -> list[ValidationIssue]:
+        issues: list[ValidationIssue] = []
+
+        if isinstance(payload, QuoteSnapshot):
+            if payload.ask < payload.bid:
+                issues.append(
+                    ValidationIssue(
+                        code="sanity.crossed_market",
+                        field="ask",
+                        message="ask must be >= bid",
+                    )
+                )
+            if payload.ltp > 0:
+                spread_pct = ((payload.ask - payload.bid) / payload.ltp) * 100.0
+                if spread_pct > self._max_spread_pct:
+                    issues.append(
+                        ValidationIssue(
+                            code="sanity.wide_spread",
+                            field="spread",
+                            message=f"spread {spread_pct:.2f}% exceeds max {self._max_spread_pct:.2f}%",
+                        )
+                    )
+
+        elif isinstance(payload, OptionContractSnapshot):
+            if payload.iv < self._min_iv or payload.iv > self._max_iv:
+                issues.append(
+                    ValidationIssue(
+                        code="sanity.iv_out_of_range",
+                        field="iv",
+                        message=f"iv must be in [{self._min_iv}, {self._max_iv}]",
+                    )
+                )
+            if payload.oi < 0 or payload.volume < 0:
+                issues.append(
+                    ValidationIssue(
+                        code="sanity.negative_oi_or_volume",
+                        field="oi",
+                        message="oi and volume must be >= 0",
+                    )
+                )
+            dynamic_limit = max(int(payload.oi * self._max_oi_change_ratio), 1000)
+            if abs(payload.oi_change) > dynamic_limit:
+                issues.append(
+                    ValidationIssue(
+                        code="sanity.oi_change_outlier",
+                        field="oi_change",
+                        message=f"abs(oi_change) exceeds dynamic limit {dynamic_limit}",
+                    )
+                )
+
+        elif isinstance(payload, OptionChainSnapshot):
+            for idx, contract in enumerate(payload.contracts):
+                contract_issues = self._validate_market_sanity(contract)
                 issues.extend(
                     ValidationIssue(
                         code=i.code,

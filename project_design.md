@@ -586,16 +586,16 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 - [x] Implemented schema guard (`schema.invalid_type`, `schema.missing_field`, `schema.blank_field`)
 - [x] Implemented zero-price rejection (`price.zero_or_negative`) for quote, option contract/chain, VIX, futures
 - [x] Implemented stale timestamp rejection (`timestamp.stale`) with configurable freshness window
+- [x] Added market sanity checks (crossed/wide spread, IV range, OI change outlier detection)
 - [x] Added validation package exports in `bdts.validation`
 - [x] Added canonical Layer 2 test suite (`tests/test_canonical_layer2_validation.py`)
 
 **Tests**
-- [x] Canonical Layer 2 validation tests: 9/9 passing
-- [x] Full regression suite: 105/105 passing after Layer 2 + Layer 1 integration
+- [x] Canonical Layer 2 validation tests: 14/14 passing
+- [x] Full regression suite: 110/110 passing after Layer 2 quality checks
 
 **Pending to mark Layer 2 DONE**
 - [ ] Define and enforce exact input schema contract for all ingestion payload variants
-- [ ] Add field-level range sanity checks (spread sanity, IV bounds, OI variance constraints)
 - [ ] Add structured reject event mapping for downstream `market.validated.*` / dead-letter flow
 
 ---
