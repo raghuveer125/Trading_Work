@@ -8,6 +8,16 @@ from typing import Iterable
 from bdts.processors.candle import Candle
 
 
+def sma(values: Iterable[float], period: int) -> float:
+    data = list(values)
+    if period < 1:
+        raise ValueError("period must be >= 1")
+    if len(data) < period:
+        raise ValueError("not enough values for SMA")
+    window = data[-period:]
+    return sum(window) / period
+
+
 def ema(values: Iterable[float], period: int) -> float:
     data = list(values)
     if period < 1:

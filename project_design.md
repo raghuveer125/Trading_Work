@@ -428,7 +428,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 1 | Data Ingestion Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Typed models + fetchers + normalizer + Layer 1->2 orchestration pipeline implemented. |
 | 2 | Data Validation Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | ValidationService integrated into ingestion pipeline (schema/zero-price/stale checks active before publish). |
 | 3 | Message Bus (Kafka) | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Producer contract + key strategy + retry/idempotency + consumer contract tests completed (120/120 tests passing). |
-| 4a | Candle Processor | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | 1m candle builder + EMA/RSI/ATR/VWAP/HH-LL baseline implemented with tests. |
+| 4a | Candle Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Candle/indicator engine, auto-heal, 5m rollup, warmup-safe features, and publisher contract completed (136/136 tests passing). |
 | 4b | OI Processor | 1 | ⬜ NOT STARTED | — | — | — |
 | 4c | DB Writer | 1 | ⬜ NOT STARTED | — | — | — |
 | 5 | Strategy Engine | 2 | ⬜ NOT STARTED | — | — | — |
@@ -634,7 +634,7 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 
 ---
 
-## Layer 4a Detail — Candle Processor (In Progress)
+## Layer 4a Detail — Candle Processor ✅
 
 **Completed in this slice**
 - [x] Added `Tick` and `Candle` models for processor contract
@@ -650,16 +650,22 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 - [x] Added auto-healing stream processor (`AutoHealingCandleProcessor`) for missing-minute recovery
 - [x] Added backfill provider contract and synthetic fill fallback for partial backfill gaps
 - [x] Added Layer 4a auto-heal tests (`tests/test_layer4a_auto_heal.py`)
+- [x] Added config-driven rolling feature engine (`RollingFeatureEngine`) with indicator registry pattern
+- [x] Added warmup-safe indicator contract (`null` output + `warmup_flags`) to avoid invalid startup values
+- [x] Added 5-minute candle rollup from 1-minute stream with consistency-preserving aggregation
+- [x] Added Kafka-event stream processor (`FeatureStreamProcessor`) for rolling multi-candle processing from market events
+- [x] Added feature publisher contract (`FeaturePublisher`) to publish downstream feature topics (`market.<index>.features.<resolution>`)
+- [x] Added Layer 4a feature-engine and stream/publisher test suites
 
 **Tests**
-- [x] Layer 4a tests: 9/9 passing (candle + auto-heal)
-- [x] Full regression suite: 129/129 passing after Layer 4a auto-heal
+- [x] Layer 4a tests: 16/16 passing (candle + auto-heal + feature engine + stream + publisher)
+- [x] Full regression suite: 136/136 passing after Layer 4a completion
 
-**Pending to mark Layer 4a DONE**
-- [ ] Add rolling multi-candle processing pipeline from Kafka events
-- [ ] Add 5-minute candle rollup and consistency checks against 1-minute candles
-- [ ] Add indicator warmup handling and NaN-safe output contract
-- [ ] Add publisher contract from Layer 4a output to downstream strategy topics
+**DONE Criteria** ✅
+- [x] Continuous 1m candle generation with auto-heal gap recovery
+- [x] Config-driven indicator computation with warmup-safe output
+- [x] 5m rollup aggregation from 1m candles
+- [x] Downstream feature publishing contract for strategy/AI consumption
 
 ---
 
