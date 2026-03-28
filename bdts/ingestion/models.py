@@ -33,6 +33,7 @@ class OptionContractSnapshot:
     oi: int
     oi_change: int
     volume: int
+    volume_delta: int
     iv: float
     expiry: str
     timestamp: datetime
@@ -53,6 +54,8 @@ class OptionChainSnapshot:
     underlying_ltp: float = 0.0
     atm_strike: float = 0.0
     depth: int = 0
+    is_expiry_day: bool = False
+    session_state: str = "regular"
 
 
 @dataclass(frozen=True)
@@ -68,3 +71,6 @@ class FuturesSnapshot:
     ltp: float
     timestamp: datetime
     change: float = 0.0
+    underlying_ltp: float = 0.0
+    basis: float = 0.0
+    basis_pct: float = 0.0

@@ -54,6 +54,8 @@ class OptionChainFetcher:
         as_of = payload.get("timestamp") or payload.get("as_of")
         underlying_ltp = float(payload.get("underlying_ltp", payload.get("spot_ltp", 0.0)))
         atm_strike = float(payload.get("atm_strike", 0.0))
+        is_expiry_day = bool(payload.get("is_expiry_day", False))
+        session_state = str(payload.get("session_state", "regular"))
         return self._normalizer.normalize_option_chain(
             index=index,
             raw_contracts=contracts,
@@ -61,6 +63,8 @@ class OptionChainFetcher:
             underlying_ltp=underlying_ltp,
             atm_strike=atm_strike,
             atm_depth=self._atm_depth,
+            is_expiry_day=is_expiry_day,
+            session_state=session_state,
         )
 
 

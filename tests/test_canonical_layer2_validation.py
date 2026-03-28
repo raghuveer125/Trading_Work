@@ -118,6 +118,7 @@ class TestValidationService:
                     oi=1200,
                     oi_change=20,
                     volume=400,
+                    volume_delta=10,
                     iv=16.3,
                     expiry="2026-04-02",
                     timestamp=_now(),
@@ -143,6 +144,7 @@ class TestValidationService:
                     oi=1200,
                     oi_change=20,
                     volume=400,
+                    volume_delta=10,
                     iv=400.0,
                     expiry="2026-04-02",
                     timestamp=_now(),
@@ -168,6 +170,7 @@ class TestValidationService:
                     oi=1000,
                     oi_change=5000,  # > max(oi*2, 1000)
                     volume=450,
+                    volume_delta=30,
                     iv=18.0,
                     expiry="2026-04-02",
                     timestamp=_now(),
@@ -177,6 +180,36 @@ class TestValidationService:
         report = svc.validate(chain, now=_now())
         assert report.passed is False
         assert any(i.code == "sanity.oi_change_outlier" for i in report.issues)
+
+    def test_option_chain_rejects_delta_out_of_range(self):
+        svc = ValidationService(max_staleness_seconds=30, max_delta_abs=1.0)
+        chain = OptionChainSnapshot(
+            index="NIFTY50",
+            timestamp=_now(),
+            contracts=[
+                OptionContractSnapshot(
+                    index="NIFTY50",
+                    symbol="NIFTY24500CE",
+                    strike=24500,
+                    side="CE",
+                    ltp=110.0,
+                    oi=1000,
+                    oi_change=10,
+                    volume=300,
+                    volume_delta=20,
+                    iv=15.0,
+                    delta=1.5,
+                    gamma=0.02,
+                    theta=-2.0,
+                    vega=7.0,
+                    expiry="2026-04-02",
+                    timestamp=_now(),
+                )
+            ],
+        )
+        report = svc.validate(chain, now=_now())
+        assert report.passed is False
+        assert any(i.code == "sanity.delta_out_of_range" for i in report.issues)
 
     def test_vix_rejects_non_positive(self):
         svc = ValidationService(max_staleness_seconds=30)
@@ -210,3 +243,5 @@ class TestValidationService:
     def test_invalid_service_sanity_config_raises(self):
         with pytest.raises(ValueError):
             ValidationService(max_staleness_seconds=30, max_spread_pct=0)
+        with pytest.raises(ValueError):
+            ValidationService(max_staleness_seconds=30, max_delta_abs=0)

@@ -567,11 +567,14 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 - [x] Wired Layer 2 validation at collection time for quote, option chain, VIX, and futures streams
 - [x] Added scalping-focused raw fields in ingestion snapshots (change, LTQ, bid/ask on options, Greeks: delta/gamma/theta/vega)
 - [x] Added configurable option-chain ATM depth filtering at ingestion stage (`atm_depth`, inferred/explicit ATM strike, underlying LTP)
+- [x] Added intraday volume delta capture (`volume_delta`) at option-contract level
+- [x] Added event flags in option-chain snapshot (`is_expiry_day`, `session_state`)
+- [x] Added futures basis fields (`underlying_ltp`, `basis`, `basis_pct`) for fast scalping context
 
 **Tests**
 - [x] Canonical Layer 1 ingestion tests: 11/11 passing
 - [x] Layer 1->2 integration tests: 3/3 passing (`tests/test_layer1_layer2_pipeline.py`)
-- [x] Full regression suite: 111/111 passing after scalping-ingestion updates
+- [x] Full regression suite: 112/112 passing after scalping-ingestion + basis/event updates
 
 **Pending to mark Layer 1 DONE**
 - [ ] Implement concrete `FyersConnector` adapter using live SDK/endpoints
@@ -589,12 +592,13 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 - [x] Implemented zero-price rejection (`price.zero_or_negative`) for quote, option contract/chain, VIX, futures
 - [x] Implemented stale timestamp rejection (`timestamp.stale`) with configurable freshness window
 - [x] Added market sanity checks (crossed/wide spread, IV range, OI change outlier detection)
+- [x] Added Greek sanity checks (`delta`, `gamma`, `theta`, `vega`) with configurable thresholds
 - [x] Added validation package exports in `bdts.validation`
 - [x] Added canonical Layer 2 test suite (`tests/test_canonical_layer2_validation.py`)
 
 **Tests**
-- [x] Canonical Layer 2 validation tests: 14/14 passing
-- [x] Full regression suite: 110/110 passing after Layer 2 quality checks
+- [x] Canonical Layer 2 validation tests: 15/15 passing
+- [x] Full regression suite: 112/112 passing after Layer 2 Greek sanity checks
 
 **Pending to mark Layer 2 DONE**
 - [ ] Define and enforce exact input schema contract for all ingestion payload variants

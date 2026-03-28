@@ -76,6 +76,7 @@ class DataNormalizer:
         oi = int(cls._coalesce(raw, "oi", "open_interest", default=0))
         oi_change = int(cls._coalesce(raw, "oich", "oi_change", default=0))
         volume = int(cls._coalesce(raw, "volume", "vol", default=0))
+        volume_delta = int(cls._coalesce(raw, "volume_delta", "volume_change", "vol_ch", default=0))
         iv = float(cls._coalesce(raw, "iv", "implied_volatility", default=0.0))
         bid = float(cls._coalesce(raw, "bid", "bid_price", default=0.0))
         ask = float(cls._coalesce(raw, "ask", "ask_price", default=0.0))
@@ -101,6 +102,7 @@ class DataNormalizer:
             oi=oi,
             oi_change=oi_change,
             volume=volume,
+            volume_delta=volume_delta,
             iv=iv,
             expiry=expiry,
             timestamp=ts,
@@ -148,6 +150,8 @@ class DataNormalizer:
         underlying_ltp: float = 0.0,
         atm_strike: float = 0.0,
         atm_depth: int | None = None,
+        is_expiry_day: bool = False,
+        session_state: str = "regular",
     ) -> OptionChainSnapshot:
         ts = cls._parse_timestamp(as_of)
         contracts_all = [
@@ -163,6 +167,8 @@ class DataNormalizer:
             underlying_ltp=underlying_ltp,
             atm_strike=resolved_atm,
             depth=-1 if atm_depth is None else atm_depth,
+            is_expiry_day=is_expiry_day,
+            session_state=session_state or "regular",
         )
 
     @classmethod
@@ -178,7 +184,19 @@ class DataNormalizer:
         symbol = str(cls._coalesce(raw, "symbol", "ticker", default=f"{index}-FUT"))
         ltp = float(cls._coalesce(raw, "ltp", "last_price"))
         change = float(cls._coalesce(raw, "change", "net_change", "ch", default=0.0))
+        underlying_ltp = float(cls._coalesce(raw, "underlying_ltp", "spot_ltp", default=0.0))
         ts = cls._parse_timestamp(cls._coalesce(raw, "timestamp", "ts", "t"))
         if ltp <= 0:
             raise ValueError("invalid futures price")
-        return FuturesSnapshot(symbol=symbol, index=index, ltp=ltp, timestamp=ts, change=change)
+        basis = ltp - underlying_ltp if underlying_ltp > 0 else 0.0
+        basis_pct = ((basis / underlying_ltp) * 100.0) if underlying_ltp > 0 else 0.0
+        return FuturesSnapshot(
+            symbol=symbol,
+            index=index,
+            ltp=ltp,
+            timestamp=ts,
+            change=change,
+            underlying_ltp=underlying_ltp,
+            basis=basis,
+            basis_pct=basis_pct,
+        )

@@ -32,6 +32,10 @@ class ValidationService:
         min_iv: float = 0.01,
         max_iv: float = 500.0,
         max_oi_change_ratio: float = 5.0,
+        max_delta_abs: float = 1.2,
+        max_gamma: float = 10.0,
+        max_theta_abs: float = 10000.0,
+        max_vega: float = 10000.0,
     ) -> None:
         if max_staleness_seconds < 1:
             raise ValueError("max_staleness_seconds must be >= 1")
@@ -41,11 +45,17 @@ class ValidationService:
             raise ValueError("invalid IV range configuration")
         if max_oi_change_ratio <= 0:
             raise ValueError("max_oi_change_ratio must be > 0")
+        if max_delta_abs <= 0 or max_gamma <= 0 or max_theta_abs <= 0 or max_vega <= 0:
+            raise ValueError("greek sanity thresholds must be > 0")
         self._max_staleness = timedelta(seconds=max_staleness_seconds)
         self._max_spread_pct = max_spread_pct
         self._min_iv = min_iv
         self._max_iv = max_iv
         self._max_oi_change_ratio = max_oi_change_ratio
+        self._max_delta_abs = max_delta_abs
+        self._max_gamma = max_gamma
+        self._max_theta_abs = max_theta_abs
+        self._max_vega = max_vega
 
     def validate(self, payload: Any, now: datetime | None = None) -> ValidationReport:
         timestamp_now = now or datetime.now(timezone.utc)
@@ -190,6 +200,38 @@ class ValidationService:
                         code="sanity.oi_change_outlier",
                         field="oi_change",
                         message=f"abs(oi_change) exceeds dynamic limit {dynamic_limit}",
+                    )
+                )
+            if abs(payload.delta) > self._max_delta_abs:
+                issues.append(
+                    ValidationIssue(
+                        code="sanity.delta_out_of_range",
+                        field="delta",
+                        message=f"abs(delta) must be <= {self._max_delta_abs}",
+                    )
+                )
+            if payload.gamma < 0 or payload.gamma > self._max_gamma:
+                issues.append(
+                    ValidationIssue(
+                        code="sanity.gamma_out_of_range",
+                        field="gamma",
+                        message=f"gamma must be in [0, {self._max_gamma}]",
+                    )
+                )
+            if abs(payload.theta) > self._max_theta_abs:
+                issues.append(
+                    ValidationIssue(
+                        code="sanity.theta_out_of_range",
+                        field="theta",
+                        message=f"abs(theta) must be <= {self._max_theta_abs}",
+                    )
+                )
+            if payload.vega < 0 or payload.vega > self._max_vega:
+                issues.append(
+                    ValidationIssue(
+                        code="sanity.vega_out_of_range",
+                        field="vega",
+                        message=f"vega must be in [0, {self._max_vega}]",
                     )
                 )
 

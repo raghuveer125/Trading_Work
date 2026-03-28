@@ -32,6 +32,8 @@ class _FakeConnector:
         return {
             "timestamp": 1711600020,
             "underlying_ltp": 24505,
+            "is_expiry_day": True,
+            "session_state": "regular",
             "contracts": [
                 {
                     "symbol": f"{index}24500CE",
@@ -41,6 +43,7 @@ class _FakeConnector:
                     "oi": 245000,
                     "oich": 1200,
                     "volume": 8400,
+                    "volume_delta": 560,
                     "iv": 18.2,
                     "delta": 0.52,
                     "gamma": 0.01,
@@ -57,6 +60,7 @@ class _FakeConnector:
                     "oi": 220500,
                     "oich": -400,
                     "volume": 7300,
+                    "volume_delta": -120,
                     "iv": 17.8,
                     "delta": -0.48,
                     "gamma": 0.01,
@@ -76,6 +80,7 @@ class _FakeConnector:
             "symbol": f"{index}-FUT",
             "last_price": 22581.1,
             "change": 45.2,
+            "underlying_ltp": 22540.0,
             "timestamp": 1711600099,
         }
 
@@ -122,6 +127,8 @@ class TestDataNormalizer:
         assert chain.contracts[1].side == "PE"
         assert chain.underlying_ltp == 0.0
         assert chain.atm_strike == 0.0
+        assert chain.session_state == "regular"
+        assert chain.is_expiry_day is False
 
     def test_normalize_option_contract_rejects_invalid_side(self):
         as_of = datetime(2026, 3, 28, tzinfo=timezone.utc)
@@ -188,7 +195,10 @@ class TestFetchers:
         assert result.underlying_ltp == 24505.0
         assert result.atm_strike == 24500.0
         assert result.depth == 0
+        assert result.is_expiry_day is True
+        assert result.session_state == "regular"
         assert result.contracts[0].delta == 0.52
+        assert result.contracts[0].volume_delta == 560
 
     def test_vix_fetcher(self):
         fetcher = VIXFetcher(connector=_FakeConnector())
@@ -201,3 +211,6 @@ class TestFetchers:
         assert result.symbol == "NIFTY50-FUT"
         assert result.ltp == 22581.1
         assert result.change == 45.2
+        assert result.underlying_ltp == 22540.0
+        assert round(result.basis, 1) == 41.1
+        assert result.basis_pct > 0
