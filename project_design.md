@@ -1,0 +1,512 @@
+# Bhoomi Daksh Trading System — Production Design Document
+
+---
+
+## Project Metadata
+
+| Field         | Value                                      |
+|---------------|--------------------------------------------|
+| Project Name  | Bhoomi Daksh Trading System                |
+| Start Date    | 2026-03-28                                 |
+| Approach      | Build from scratch. Migrate good parts in. |
+| Trading Mode  | Paper first. Live only after graduation.   |
+| Broker        | Fyers                                      |
+| Exchange      | NSE / BSE (Index Options)                  |
+| Document Ver  | v1.0                                       |
+
+---
+
+## Version History
+
+| Version | Date       | Change                          |
+|---------|------------|---------------------------------|
+| v1.0    | 2026-03-28 | Initial design document created |
+
+---
+
+## The Core Rule
+
+> **Never move to the next layer until the current layer passes ALL its tests.**
+
+---
+
+## Architecture Overview
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                        EXTERNAL WORLD                               │
+│     Fyers Broker API       NSE/BSE Exchange      News / Eco APIs    │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                │
+╔═══════════════════════════════▼═════════════════════════════════════╗
+║  LAYER 1  │  Data Ingestion Service                                 ║
+║           │  FyersConnector · OptionChainFetcher · VIXFetcher       ║
+║           │  HistoryFetcher · FuturesFetcher · Normalizer           ║
+╚═══════════════════════════════╤═════════════════════════════════════╝
+                                │
+╔═══════════════════════════════▼═════════════════════════════════════╗
+║  LAYER 2  │  Data Validation Service                                ║
+║           │  Schema check · Zero-price reject · Stale-ts reject     ║
+╚═══════════════════════════════╤═════════════════════════════════════╝
+                                │
+╔═══════════════════════════════▼═════════════════════════════════════╗
+║  LAYER 3  │  Message Bus (Kafka)                                    ║
+║           │  market.* · signals.* · orders.* · audit.* · system.*  ║
+╚══════╤════════════════════════╤════════════════════════╤════════════╝
+       │                        │                        │
+╔══════▼══════════╗   ╔═════════▼═══════════╗   ╔═══════▼════════════╗
+║  LAYER 4a       ║   ║  LAYER 4b           ║   ║  LAYER 4c          ║
+║  Candle         ║   ║  OI Processor       ║   ║  DB Writer         ║
+║  Processor      ║   ║  PCR · MaxPain      ║   ║  TimescaleDB       ║
+║  EMA·RSI·ATR    ║   ║  OI change %        ║   ║  PostgreSQL        ║
+║  VWAP · HH/LL   ║   ║  Inst. flow         ║   ║  Redis             ║
+╚══════╤══════════╝   ╚═════════╤═══════════╝   ╚════════════════════╝
+       └────────────────────────┘
+                      │ enriched market snapshot
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 5  │  Strategy Engine                                        ║
+║           │  HybridRegime · Ensemble · ICTSniper · MomentumScalper  ║
+║           │  Each strategy: analyze(snapshot) → Signal | None       ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 6  │  Strategy Lifecycle Manager                             ║
+║           │  Enable/disable per strategy · per index · versioning   ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 7  │  Capital Allocation Layer                               ║
+║           │  Per-strategy budget · Auto-reduce on loss streak       ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │ signal + allocated size
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 8  │  Risk Engine                                            ║
+║           │  11 pre-trade checks · PASS → signals.validated         ║
+║           │  FAIL → risk.breach · Circuit breaker                   ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 9  │  Paper → Live Graduation Gate                           ║
+║           │  30 trades · 10 days · win rate · Sharpe · drawdown     ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │ validated signal
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 10 │  Order Management System (OMS)                          ║
+║           │  LotteryStrikeSelector · OrderStateMachine              ║
+║           │  PositionManager · Real-time P&L · Single state store   ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 11 │  Reconciliation Service                                 ║
+║           │  Every 15 min · Compare internal vs Fyers positions     ║
+║           │  Ghost/missing position detection · Auto-correct        ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │ order
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 12 │  Execution Service                                      ║
+║           │  Paper Gateway (fills at LTP, instant)                  ║
+║           │  Live Gateway  (Fyers place_order, retry, confirm)      ║
+║           │  Identical interface — switched by FYERS_DRY_RUN flag   ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │ fills → Kafka: orders.filled / orders.rejected
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 13 │  Support Services                                       ║
+║           │  Notification (Telegram/SMS) · Scheduler/Clock          ║
+║           │  Config Service (YAML) · Audit Service (append-only)    ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 14 │  Disaster Recovery                                      ║
+║           │  Auto-restart · Reconcile on boot · Kafka replay        ║
+║           │  DB backup · Emergency stop API                         ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 15 │  Security Layer                                         ║
+║           │  JWT auth · IP whitelist · Secrets Manager              ║
+║           │  API key rotation · Service-to-service auth             ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 16 │  Compliance / Risk Reporting                            ║
+║           │  Daily trade report · SEBI audit trail                  ║
+║           │  Monthly loss halt · Regulatory export                  ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 17 │  Observability                                          ║
+║           │  Structured JSON logs · Prometheus metrics              ║
+║           │  Grafana dashboards · Alert rules · Health watchdog     ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 18 │  Model / Strategy Performance Tracker                   ║
+║           │  Daily scoring · Sharpe · Win rate · Drawdown           ║
+║           │  Degradation alerts · Feeds Capital Allocation          ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 19 │  Auth Layer (Fyers)                                     ║
+║           │  Token lifecycle · Auto-refresh · Redis storage         ║
+║           │  Pre-market auto-login · Trading halt on invalid token  ║
+╚══════════════════════╤══════════════════════════════════════════════╝
+                       │
+╔══════════════════════▼══════════════════════════════════════════════╗
+║  LAYER 20 │  API Gateway + Frontend                                 ║
+║           │  FastAPI · JWT · Rate limit · WebSocket live streaming  ║
+║           │  React dashboard · Strategy control · Risk monitor      ║
+╚═════════════════════════════════════════════════════════════════════╝
+```
+
+---
+
+## Layer Responsibilities (One Line Each)
+
+| Layer | Name | Responsibility |
+|-------|------|----------------|
+| 1  | Data Ingestion          | Fetch and clean raw market data from Fyers |
+| 2  | Data Validation         | Reject bad data before it enters the system |
+| 3  | Message Bus (Kafka)     | Post office — decouples every service from every other |
+| 4a | Candle Processor        | Build OHLCV candles and compute all indicators |
+| 4b | OI Processor            | Compute PCR, max pain, OI change, institutional flow |
+| 4c | DB Writer               | Persist everything to database, async, non-blocking |
+| 5  | Strategy Engine         | Analyse market and produce trade signals |
+| 6  | Strategy Lifecycle Mgr  | Enable/disable strategies without restarting system |
+| 7  | Capital Allocation      | Decide how much capital each strategy gets |
+| 8  | Risk Engine             | Approve or reject every signal with 11 checks |
+| 9  | Graduation Gate         | Enforce paper → live promotion criteria |
+| 10 | OMS                     | Single source of truth for all orders and positions |
+| 11 | Reconciliation          | Ensure internal state always matches Fyers reality |
+| 12 | Execution Service       | Place orders with broker (paper or live) |
+| 13 | Support Services        | Notify, schedule, configure, audit |
+| 14 | Disaster Recovery       | Survive any crash without losing trade state |
+| 15 | Security                | Protect every entry point and every credential |
+| 16 | Compliance / Reporting  | Daily reports, audit trail, regulatory compliance |
+| 17 | Observability           | Know exactly what happened, within 60 seconds |
+| 18 | Performance Tracker     | Score every strategy daily, flag degradation |
+| 19 | Auth (Fyers)            | Keep Fyers token alive at all times |
+| 20 | API Gateway + Frontend  | One screen to see and control everything |
+
+---
+
+## Kafka Topics (Complete List)
+
+```
+MARKET DATA
+  market.quotes              LTP, bid, ask for all indices + futures
+  market.candles.1min        Completed 1-minute OHLCV candles
+  market.candles.5min        Completed 5-minute OHLCV candles
+  market.optionchain         Full option chain snapshot per index
+  market.vix                 India VIX every 60 seconds
+  market.futures             Futures OHLC for S&R accuracy
+  market.validated.*         Re-published after passing validation
+
+SIGNALS
+  signals.raw                Raw signal from any strategy
+  signals.validated          Signal that passed all risk checks
+
+ORDERS
+  orders.new                 New order from OMS
+  orders.filled              Broker confirmed fill
+  orders.rejected            Broker rejected with reason
+
+POSITIONS
+  positions.updated          Any position state change (feeds dashboard)
+
+SYSTEM
+  risk.breach                Signal blocked by risk engine + reason
+  audit.log                  Every system event, immutable
+  system.heartbeat           Each service pings every 30s
+```
+
+---
+
+## Database Schema (High Level)
+
+```
+TimescaleDB (time-series)
+  candles          (time, index, resolution, open, high, low, close, volume)
+  option_chain     (time, index, strike, side, ltp, oi, oich, volume, iv)
+
+PostgreSQL (relational)
+  trades           (id, strategy, index, symbol, side, entry_price, exit_price,
+                    lots, pnl, exit_reason, regime, confidence, mode, timestamps)
+  positions        (id, strategy, index, symbol, status, entry_price, lots,
+                    stop_loss, target, created_at, updated_at)
+  orders           (id, position_id, broker_order_id, status, sent_at,
+                    filled_at, fill_price, rejection_reason)
+  signals          (id, strategy, index, action, confidence, regime,
+                    timestamp, risk_passed, risk_fail_reason)
+  audit_log        (id, event_type, service, payload, timestamp) -- append only
+  strategy_perf    (date, strategy, trades, wins, losses, pnl,
+                    win_rate, sharpe, max_drawdown)
+  graduation       (strategy, status, trades_done, days_done, win_rate,
+                    sharpe, approved_by, approved_at)
+
+Redis (live state)
+  positions:live              All open positions (hash)
+  pnl:daily:{date}            Running daily P&L
+  auth:fyers_token            Current access token
+  market:quote:{index}        Latest quote (TTL 10s)
+  market:optionchain:{index}  Latest chain (TTL 30s)
+  cooldown:{index}            Last exit timestamp (TTL 10 min)
+  circuit_breaker:status      ACTIVE or PAUSED
+```
+
+---
+
+## Risk Engine — 11 Pre-Trade Checks
+
+| # | Check | Rule |
+|---|-------|------|
+| 1 | Market hours | 09:30 – 14:45 IST only |
+| 2 | VIX gate | VIX > 20 → reduce size · VIX > 25 → no trade |
+| 3 | Daily loss limit | Stop if −₹5,000 hit today |
+| 4 | Daily profit target | Stop if +₹8,000 hit today |
+| 5 | Position count | Max 4 total open · max 1 per index |
+| 6 | Duplicate guard | No same index + side within 2 minutes |
+| 7 | Cooldown | 10 min per index after last exit |
+| 8 | Confidence gate | Min 55% confidence |
+| 9 | Circuit breaker | Pause 30 min after 3 consecutive losses |
+| 10 | Capital check | Sufficient allocation for this strategy |
+| 11 | Expiry proximity | No new entry within 30 min of expiry |
+
+---
+
+## Graduation Gate — Criteria (Paper → Live)
+
+| Criterion | Minimum Required |
+|-----------|-----------------|
+| Trades completed | 30 |
+| Trading days | 10 |
+| Win rate | ≥ 50% |
+| Max drawdown | ≤ 25% of allocation |
+| Avg slippage | ≤ 0.5% |
+| Fill rate | ≥ 95% |
+| Sharpe ratio | ≥ 1.0 |
+| Operator approval | Required (manual) |
+
+---
+
+## Technology Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Data Ingestion | Python (port from shared_project_engine/market/adapter.py) |
+| Message Bus | Apache Kafka (or Redpanda for lighter footprint) |
+| Candle Processor | Python + pandas / numpy |
+| OI Processor | Python |
+| DB Writer | Python async (asyncpg + redis-py) |
+| Time-series DB | TimescaleDB (PostgreSQL extension) |
+| Relational DB | PostgreSQL |
+| Cache / Live State | Redis |
+| Strategy Engine | Python (port existing bots as plug-ins) |
+| Risk Engine | Python (synchronous, < 50ms per check) |
+| OMS | Python |
+| Execution Service | Python (port trading/fyers_client.py) |
+| API Gateway | FastAPI |
+| Frontend | React (port existing) |
+| Observability | Prometheus + Grafana |
+| Notifications | python-telegram-bot |
+| Scheduler | APScheduler |
+| Containerisation | Docker Compose (local) → Kubernetes (production) |
+| Secrets | Environment variables (local) → Vault (production) |
+
+---
+
+## What to Keep from Existing Project
+
+| Existing File | Becomes |
+|---------------|---------|
+| `shared_project_engine/auth/` | Auth Layer (Layer 19) — reuse directly |
+| `shared_project_engine/market/adapter.py` | Ingestion Layer (Layer 1) core |
+| `shared_project_engine/indices/config.py` | Index config — reuse directly |
+| `ClawWork/livebench/bots/` (all 25 bots) | Strategy plug-ins in Layer 5 |
+| `ClawWork/livebench/trading/fyers_client.py` | Execution Service (Layer 12) core |
+| `bots/regime_modules/lottery_strike_selector.py` | OMS strike selection (Layer 10) |
+| Frontend (React) | API Gateway frontend (Layer 20) — reconnect to new API |
+
+---
+
+## Simple Analogy
+
+| Restaurant Role | System Layer |
+|-----------------|-------------|
+| Vegetable market | Fyers API (raw data source) |
+| Delivery truck | Data Ingestion (fetches from market) |
+| Quality inspector at door | Data Validation (rejects bad produce) |
+| Pantry with label system | Kafka (organised storage, everyone takes what they need) |
+| Prep kitchen | Processors (chops, measures, organises ingredients) |
+| Head chef team | Strategy Engine (decides what dish to make) |
+| Kitchen manager | Strategy Lifecycle (decides which chefs are on duty) |
+| Budget controller | Capital Allocation (decides how much each chef can spend) |
+| Food safety officer | Risk Engine (approves every dish before it leaves kitchen) |
+| Certification board | Graduation Gate (chef must prove skill before serving guests) |
+| Order management system | OMS (tracks every order from table to delivery) |
+| Stock audit | Reconciliation (checks kitchen stock matches supplier records) |
+| Waiter | Execution Service (delivers order to the table) |
+| Restaurant manager | Support Services (schedules, notifies, audits) |
+| Fire safety system | Disaster Recovery (handles emergencies, keeps restaurant running) |
+| Security guard | Security Layer (controls who enters) |
+| FSSAI compliance | Compliance / Reporting |
+| CCTV + daily reports | Observability |
+| Chef performance reviews | Performance Tracker |
+| Reception | API Gateway + Frontend |
+
+---
+
+---
+
+# BUILD TRACKER
+
+> Updated after each layer is completed and tested.
+
+---
+
+## Build Phases
+
+```
+PHASE 1 — FOUNDATION          Layers 1–3    (Project setup, Security, Auth)
+PHASE 2 — DATA PIPELINE       Layers 4–7    (Ingestion, Validation, Kafka, DB, Processors)
+PHASE 3 — INTELLIGENCE        Layers 8–10   (Strategy, Lifecycle, Capital)
+PHASE 4 — RISK + EXECUTION    Layers 11–15  (Risk, Graduation, OMS, Reconciliation, Execution)
+PHASE 5 — OPERATIONS          Layers 16–17  (Support Services, Disaster Recovery)
+PHASE 6 — OBSERVABILITY       Layers 18–19  (Observability, Performance Tracker)
+PHASE 7 — INTERFACE           Layer 20      (API Gateway + Frontend)
+```
+
+---
+
+## Layer Status
+
+| # | Layer | Phase | Status | Started | Completed | Notes |
+|---|-------|-------|--------|---------|-----------|-------|
+| 1 | Project Structure + Config Service | 1 | ✅ DONE | 2026-03-27 | 2026-03-27 | 42/42 tests pass |
+| 2 | Security Layer | 1 | ⬜ NOT STARTED | — | — | — |
+| 3 | Auth Layer (Fyers) | 1 | ⬜ NOT STARTED | — | — | — |
+| 4 | Market Data Ingestion | 2 | ⬜ NOT STARTED | — | — | — |
+| 5 | Data Validation Service | 2 | ⬜ NOT STARTED | — | — | — |
+| 6 | Database Setup (TS + PG + Redis) | 2 | ⬜ NOT STARTED | — | — | — |
+| 7 | Kafka Setup | 2 | ⬜ NOT STARTED | — | — | — |
+| 8 | Processors (Candle + OI + DB Writer) | 2 | ⬜ NOT STARTED | — | — | — |
+| 9 | Strategy Engine | 3 | ⬜ NOT STARTED | — | — | — |
+| 10 | Strategy Lifecycle Manager | 3 | ⬜ NOT STARTED | — | — | — |
+| 11 | Capital Allocation Layer | 3 | ⬜ NOT STARTED | — | — | — |
+| 12 | Risk Engine | 4 | ⬜ NOT STARTED | — | — | — |
+| 13 | Paper → Live Graduation Gate | 4 | ⬜ NOT STARTED | — | — | — |
+| 14 | Order Management System (OMS) | 4 | ⬜ NOT STARTED | — | — | — |
+| 15 | Reconciliation Service | 4 | ⬜ NOT STARTED | — | — | — |
+| 16 | Execution Service | 4 | ⬜ NOT STARTED | — | — | — |
+| 17 | Support Services | 5 | ⬜ NOT STARTED | — | — | — |
+| 18 | Disaster Recovery | 5 | ⬜ NOT STARTED | — | — | — |
+| 19 | Observability Stack | 6 | ⬜ NOT STARTED | — | — | — |
+| 20 | Model Performance Tracker | 6 | ⬜ NOT STARTED | — | — | — |
+| 21 | API Gateway + Frontend | 7 | ⬜ NOT STARTED | — | — | — |
+
+**Status Legend:**
+- ⬜ NOT STARTED
+- 🔵 IN PROGRESS
+- 🟡 TESTING
+- ✅ DONE
+- ❌ BLOCKED (reason in Notes)
+
+---
+
+## Layer 1 Detail — Project Structure + Config Service ✅
+
+**Tasks**
+- [x] Create monorepo folder structure (`bdts/` with 20 layer packages)
+- [x] Define all config values in `config/base.yaml`
+- [x] Mode overrides in `config/paper.yaml` and `config/live.yaml`
+- [x] Build `ConfigService` class (deep-merge, typed dot-path access, validation)
+- [x] Build `SecretsManager` class (env-only, masking, required-key guard)
+- [x] Build `bdts/core/exceptions.py` (ConfigError, SecretNotFoundError, InvalidModeError)
+- [x] Write `.env.example`
+- [x] Setup `Makefile` with `make start`, `make test`, `make paper`, `make live`
+- [x] Write `requirements.txt`
+
+**Tests** — 42/42 passed
+- [x] Config loads correctly for paper mode (10 tests)
+- [x] Config loads correctly for live mode (7 tests)
+- [x] Missing required key raises clear error on startup (7 tests)
+- [x] Secret read from env, never from file (9 tests)
+- [x] Deep merge correctness — override does not wipe sibling keys (4 tests)
+- [x] Type coercion helpers (5 tests)
+
+**DONE Criteria** ✅
+> Any developer can clone repo, copy `.env.example` to `.env`, fill credentials, run `make paper` and system starts cleanly.
+
+**Notes:** Layer complete. 42/42 tests pass.
+
+---
+
+## Layer 2 Detail — Security Layer
+
+**Tasks**
+- [ ] JWT authentication for all API endpoints
+- [ ] API key rotation mechanism
+- [ ] IP whitelisting middleware
+- [ ] Service-to-service internal auth tokens
+- [ ] Rate limiter on API gateway
+- [ ] Credentials masked in all log output
+- [ ] SSL/TLS for all external connections
+- [ ] Audit log entry for every auth success and failure
+
+**Tests**
+- [ ] Request without valid JWT returns 401
+- [ ] Request from non-whitelisted IP returns 403
+- [ ] Rate limit triggers after threshold
+- [ ] Credentials do not appear in any log file
+- [ ] Token expiry handled gracefully
+
+**DONE Criteria**
+> No request reaches business logic without passing auth. No credential appears in any log.
+
+**Notes:** —
+
+---
+
+## Layer 3 Detail — Auth Layer (Fyers)
+
+**Tasks**
+- [ ] Port `shared_project_engine/auth/` into new structure
+- [ ] `FyersAuthService` — manages access token lifecycle
+- [ ] Auto token refresh 30 minutes before expiry
+- [ ] Token health check endpoint `GET /health/auth`
+- [ ] Trading halt + alert on invalid token
+- [ ] Token stored in Redis (not file system)
+- [ ] Daily auto-login at 08:50 IST
+
+**Tests**
+- [ ] Valid token → market data fetch succeeds
+- [ ] Expired token → auto-refreshes and retries
+- [ ] Invalid token → system halts trading, sends alert
+- [ ] Token stored in Redis, not on disk
+- [ ] Pre-market auto-login triggers at correct time
+
+**DONE Criteria**
+> System handles all Fyers token states automatically. No manual login needed during market hours.
+
+**Notes:** —
+
+---
+
+*Remaining layer detail checklists (Layers 4–21) will be added here as each phase begins.*
+
+---
+
+## Decision Log
+
+> Record all major design decisions made during the build.
+
+| Date | Decision | Reason |
+|------|----------|--------|
+| 2026-03-28 | Build from scratch | Existing codebase has 3 execution engines, scattered state, no Kafka/Redis/TimescaleDB. Redesigning would take longer than rebuilding clean. |
+| 2026-03-28 | Kafka as message bus | Decouples all layers. Any service restarts without affecting others. Natural replay for disaster recovery. |
+| 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
+| 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
+| 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
+
+---
+
+*End of document.*

@@ -1,0 +1,17 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Paper Mode Overrides
+# Merged on top of base.yaml when BDTS_MODE=paper
+# ─────────────────────────────────────────────────────────────────────────────
+
+trading:
+  mode: "paper"
+
+broker:
+  dry_run: true
+
+observability:
+  log_level: "DEBUG"
+
+notifications:
+  telegram:
+    enabled: false

@@ -1,0 +1,18 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Live Mode Overrides
+# Merged on top of base.yaml when BDTS_MODE=live
+# WARNING: This activates REAL ORDERS with REAL MONEY.
+# ─────────────────────────────────────────────────────────────────────────────
+
+trading:
+  mode: "live"
+
+broker:
+  dry_run: false
+
+observability:
+  log_level: "INFO"
+
+notifications:
+  telegram:
+    enabled: true

@@ -1,0 +1,140 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Bhoomi Daksh Trading System — Base Configuration
+# All values here apply to every mode. Override in paper.yaml or live.yaml.
+# DO NOT put secrets here. Secrets always come from environment variables.
+# ─────────────────────────────────────────────────────────────────────────────
+
+system:
+  name: "Bhoomi Daksh Trading System"
+  version: "1.0.0"
+  timezone: "Asia/Kolkata"
+
+trading:
+  mode: null  # REQUIRED — must be overridden by paper.yaml or live.yaml
+  indices:
+    - NIFTY50
+    - BANKNIFTY
+    - FINNIFTY
+    - SENSEX
+  entry_window:
+    start: "09:30"
+    end: "14:45"
+  force_exit_time: "15:00"
+
+broker:
+  dry_run: null  # REQUIRED — must be overridden by paper.yaml or live.yaml
+
+risk:
+  max_positions_total: 4
+  max_positions_per_index: 1
+  daily_loss_limit_inr: 5000
+  daily_profit_target_inr: 8000
+  min_confidence_pct: 55
+  cooldown_minutes: 10
+  circuit_breaker_consecutive_losses: 3
+  circuit_breaker_pause_minutes: 30
+  vix_reduce_threshold: 20
+  vix_halt_threshold: 25
+  expiry_buffer_minutes: 30
+  duplicate_guard_minutes: 2
+
+strategy:
+  lottery:
+    target_multiplier: 10
+    stop_loss_pct: -70
+    premium_ranges:
+      BANKNIFTY:  {min: 20.0, max: 100.0}
+      SENSEX:     {min: 20.0, max: 100.0}
+      NIFTY50:    {min: 15.0, max:  70.0}
+      FINNIFTY:   {min: 10.0, max:  55.0}
+      MIDCPNIFTY: {min: 10.0, max:  55.0}
+    min_oi:
+      BANKNIFTY:  500
+      SENSEX:     300
+      NIFTY50:    500
+      FINNIFTY:   300
+      MIDCPNIFTY: 200
+    strike_intervals:
+      BANKNIFTY:  100
+      SENSEX:     100
+      NIFTY50:     50
+      FINNIFTY:    50
+      MIDCPNIFTY:  25
+    min_otm_steps: 1
+    max_otm_steps: 8
+
+graduation:
+  min_trades: 30
+  min_days: 10
+  min_win_rate_pct: 50
+  max_drawdown_pct: 25
+  max_slippage_pct: 0.5
+  min_fill_rate_pct: 95
+  min_sharpe_ratio: 1.0
+  operator_approval_required: true
+
+kafka:
+  bootstrap_servers: "localhost:9092"
+  consumer_group: "bdts"
+  topics:
+    market_quotes:        "market.quotes"
+    market_candles_1min:  "market.candles.1min"
+    market_candles_5min:  "market.candles.5min"
+    market_option_chain:  "market.optionchain"
+    market_vix:           "market.vix"
+    market_futures:       "market.futures"
+    market_validated:     "market.validated"
+    signals_raw:          "signals.raw"
+    signals_validated:    "signals.validated"
+    orders_new:           "orders.new"
+    orders_filled:        "orders.filled"
+    orders_rejected:      "orders.rejected"
+    positions_updated:    "positions.updated"
+    risk_breach:          "risk.breach"
+    audit_log:            "audit.log"
+    system_heartbeat:     "system.heartbeat"
+
+redis:
+  host: "localhost"
+  port: 6379
+  db: 0
+  ttl:
+    quote_seconds: 10
+    option_chain_seconds: 30
+    cooldown_seconds: 600
+    token_seconds: 86400
+
+database:
+  timescale:
+    host: "localhost"
+    port: 5432
+    name: "bdts_market"
+    schema: "market"
+    pool_min: 2
+    pool_max: 10
+  postgres:
+    host: "localhost"
+    port: 5432
+    name: "bdts_trades"
+    schema: "public"
+    pool_min: 2
+    pool_max: 10
+
+notifications:
+  telegram:
+    enabled: false
+
+observability:
+  prometheus_port: 8001
+  log_level: "INFO"
+  log_format: "json"
+  heartbeat_interval_seconds: 30
+
+api:
+  host: "0.0.0.0"
+  port: 8000
+  cors_origins:
+    - "http://localhost:3000"
+  rate_limit_per_minute: 120
+  jwt_algorithm: "HS256"
+  jwt_expiry_minutes: 60
