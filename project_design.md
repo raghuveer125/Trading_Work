@@ -426,7 +426,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | F1 | Foundation: Project Structure + Config Service | 0 | ✅ DONE | 2026-03-27 | 2026-03-27 | 42/42 tests pass. Supports canonical Layer 13 and general startup safety. |
 | F2 | Foundation: Early Security Primitives | 0 | ✅ DONE | 2026-03-28 | 2026-03-28 | 83/83 tests pass. Canonically belongs to Layer 15 Security. |
 | 1 | Data Ingestion Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Typed ingestion models + fetchers + normalizer implemented with 10 ingestion tests passing. |
-| 2 | Data Validation Service | 1 | ⬜ NOT STARTED | — | — | Canonical Layer 2. |
+| 2 | Data Validation Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | ValidationService implemented: schema, zero-price, stale-timestamp checks with 9 validation tests passing. |
 | 3 | Message Bus (Kafka) | 1 | ⬜ NOT STARTED | — | — | — |
 | 4a | Candle Processor | 1 | ⬜ NOT STARTED | — | — | — |
 | 4b | OI Processor | 1 | ⬜ NOT STARTED | — | — | — |
@@ -573,6 +573,29 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 - [ ] Add `HistoryFetcher` and batch historical normalization path
 - [ ] Add retry/backoff, timeout, and provider error mapping strategy
 - [ ] Add ingestion service orchestration loop and publish-ready output contract for Layer 2
+
+---
+
+## Layer 2 Detail — Data Validation Service (In Progress)
+
+**Completed in this slice**
+- [x] Added `ValidationService` for canonical Layer 2 validation pipeline
+- [x] Added typed validation result models (`ValidationIssue`, `ValidationReport`)
+- [x] Implemented schema guard (`schema.invalid_type`, `schema.missing_field`, `schema.blank_field`)
+- [x] Implemented zero-price rejection (`price.zero_or_negative`) for quote, option contract/chain, VIX, futures
+- [x] Implemented stale timestamp rejection (`timestamp.stale`) with configurable freshness window
+- [x] Added validation package exports in `bdts.validation`
+- [x] Added canonical Layer 2 test suite (`tests/test_canonical_layer2_validation.py`)
+
+**Tests**
+- [x] Canonical Layer 2 validation tests: 9/9 passing
+- [x] Full regression suite: 102/102 passing after Layer 2 additions
+
+**Pending to mark Layer 2 DONE**
+- [ ] Define and enforce exact input schema contract for all ingestion payload variants
+- [ ] Add field-level range sanity checks (spread sanity, IV bounds, OI variance constraints)
+- [ ] Add structured reject event mapping for downstream `market.validated.*` / dead-letter flow
+- [ ] Integrate validation into Layer 1 orchestration before Layer 3 publish path
 
 ---
 
