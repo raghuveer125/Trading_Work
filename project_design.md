@@ -610,22 +610,23 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 
 **Completed in this slice**
 - [x] Added producer contract (`MessageProducer`) and test implementation (`InMemoryProducer`)
+- [x] Added concrete Kafka adapter wrapper (`ConfluentKafkaProducer`) behind producer contract
 - [x] Added topic mapper (`KafkaTopicMapper`) with config-driven topic keys
+- [x] Added deterministic partition key strategy (`KafkaKeyBuilder`)
 - [x] Added publisher service (`ValidatedMarketPublisher`) to publish:
   - accepted payloads to raw market topics (`market.quotes`, `market.optionchain`, `market.vix`, `market.futures`)
   - accepted payloads to validated topics (`market.validated.<stream>`)
   - rejected payloads to dead-letter topic (`market.rejected`)
 - [x] Added publish summary contract for tracking publish counts
+- [x] Added retry/backoff logic and publish metrics (`retries`, `failures`)
+- [x] Added idempotent publish guard (event-id dedupe cache)
 - [x] Added canonical Layer 3 test suite (`tests/test_canonical_layer3_kafka.py`)
 
 **Tests**
-- [x] Canonical Layer 3 tests: 3/3 passing
-- [x] Full regression suite: 115/115 passing after Layer 3 foundation
+- [x] Canonical Layer 3 tests: 5/5 passing
+- [x] Full regression suite: 117/117 passing after Layer 3 reliability hardening
 
 **Pending to mark Layer 3 DONE**
-- [ ] Implement concrete Kafka adapter (`confluent-kafka` producer) behind `MessageProducer`
-- [ ] Add partition key strategy and idempotent publish behavior
-- [ ] Add retry/backoff + error metrics for publish failures
 - [ ] Add consumer-side contract tests for downstream processors
 
 ---
