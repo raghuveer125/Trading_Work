@@ -12,7 +12,7 @@
 | Trading Mode  | Paper first. Live only after graduation.   |
 | Broker        | Fyers                                      |
 | Exchange      | NSE / BSE (Index Options)                  |
-| Document Ver  | v1.0                                       |
+| Document Ver  | v1.1                                       |
 
 ---
 
@@ -21,12 +21,53 @@
 | Version | Date       | Change                          |
 |---------|------------|---------------------------------|
 | v1.0    | 2026-03-28 | Initial design document created |
+| v1.1    | 2026-03-28 | Canonical layer numbering and implementation milestone standard added |
 
 ---
 
 ## The Core Rule
 
 > **Never move to the next layer until the current layer passes ALL its tests.**
+
+---
+
+## Layer Governance Standard
+
+This document uses two different tracking systems. They must never be mixed.
+
+### 1. Canonical Architecture Layers
+
+- `Layer 1` through `Layer 20` are fixed by the architecture overview in this document.
+- These numbers are permanent. They do not change based on implementation order.
+- All future docs, tests, packages, tickets, PRs, and AI updates must use these canonical layer numbers.
+
+### 2. Implementation Milestones
+
+- Foundation work such as repo setup, config loading, exceptions, shared utilities, and early security primitives may be built before their downstream architectural layers are complete.
+- These are implementation milestones, not renamed architecture layers.
+- If something is built early but belongs architecturally elsewhere, label it as:
+  - `Foundation`
+  - `Shared`
+  - `Prerequisite for Layer X`
+  - `Canonical Layer X component implemented early`
+
+### Mandatory Naming Rule
+
+- Never rename a utility milestone to `Layer 1`, `Layer 2`, etc. unless it is the actual canonical layer from the architecture overview.
+- Example:
+  - `ConfigService` is a Support Services / Foundation concern, not canonical Layer 1.
+  - `JWTService`, `IPWhitelist`, and `RateLimiter` belong to canonical Layer 15 Security, even if implemented early.
+  - Canonical Layer 1 remains Data Ingestion.
+  - Canonical Layer 2 remains Data Validation.
+
+### AI Handoff Rule
+
+When another AI or developer continues this repo, they must do all four checks before naming a layer task:
+
+1. Check the Architecture Overview.
+2. Check the Layer Responsibilities table.
+3. Check the Build Tracker note on canonical vs milestone naming.
+4. Use canonical layer numbers in all new tests, files, and status updates.
 
 ---
 
@@ -360,19 +401,20 @@ Redis (live state)
 # BUILD TRACKER
 
 > Updated after each layer is completed and tested.
+> Important: this tracker must preserve canonical architecture numbering. Early implementation work that does not equal a canonical layer must be recorded as `Foundation` or `Prerequisite`, not renumbered as Layer 1/2/etc.
 
 ---
 
 ## Build Phases
 
 ```
-PHASE 1 — FOUNDATION          Layers 1–3    (Project setup, Security, Auth)
-PHASE 2 — DATA PIPELINE       Layers 4–7    (Ingestion, Validation, Kafka, DB, Processors)
-PHASE 3 — INTELLIGENCE        Layers 8–10   (Strategy, Lifecycle, Capital)
-PHASE 4 — RISK + EXECUTION    Layers 11–15  (Risk, Graduation, OMS, Reconciliation, Execution)
-PHASE 5 — OPERATIONS          Layers 16–17  (Support Services, Disaster Recovery)
-PHASE 6 — OBSERVABILITY       Layers 18–19  (Observability, Performance Tracker)
-PHASE 7 — INTERFACE           Layer 20      (API Gateway + Frontend)
+PHASE 0 — FOUNDATION PREREQS  Shared work   (Repo setup, config, exceptions, test harness)
+PHASE 1 — DATA ENTRY          Layers 1–4    (Ingestion, Validation, Kafka, Processors + DB writer)
+PHASE 2 — DECISIONING         Layers 5–9    (Strategy, Lifecycle, Capital, Risk, Graduation)
+PHASE 3 — EXECUTION CORE      Layers 10–12  (OMS, Reconciliation, Execution)
+PHASE 4 — PLATFORM SERVICES   Layers 13–15  (Support, Disaster Recovery, Security)
+PHASE 5 — OPERATIONS          Layers 16–19  (Compliance, Observability, Performance, Fyers Auth)
+PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 ```
 
 ---
@@ -381,27 +423,30 @@ PHASE 7 — INTERFACE           Layer 20      (API Gateway + Frontend)
 
 | # | Layer | Phase | Status | Started | Completed | Notes |
 |---|-------|-------|--------|---------|-----------|-------|
-| 1 | Project Structure + Config Service | 1 | ✅ DONE | 2026-03-27 | 2026-03-27 | 42/42 tests pass |
-| 2 | Security Layer | 1 | ⬜ NOT STARTED | — | — | — |
-| 3 | Auth Layer (Fyers) | 1 | ⬜ NOT STARTED | — | — | — |
-| 4 | Market Data Ingestion | 2 | ⬜ NOT STARTED | — | — | — |
-| 5 | Data Validation Service | 2 | ⬜ NOT STARTED | — | — | — |
-| 6 | Database Setup (TS + PG + Redis) | 2 | ⬜ NOT STARTED | — | — | — |
-| 7 | Kafka Setup | 2 | ⬜ NOT STARTED | — | — | — |
-| 8 | Processors (Candle + OI + DB Writer) | 2 | ⬜ NOT STARTED | — | — | — |
-| 9 | Strategy Engine | 3 | ⬜ NOT STARTED | — | — | — |
-| 10 | Strategy Lifecycle Manager | 3 | ⬜ NOT STARTED | — | — | — |
-| 11 | Capital Allocation Layer | 3 | ⬜ NOT STARTED | — | — | — |
-| 12 | Risk Engine | 4 | ⬜ NOT STARTED | — | — | — |
-| 13 | Paper → Live Graduation Gate | 4 | ⬜ NOT STARTED | — | — | — |
-| 14 | Order Management System (OMS) | 4 | ⬜ NOT STARTED | — | — | — |
-| 15 | Reconciliation Service | 4 | ⬜ NOT STARTED | — | — | — |
-| 16 | Execution Service | 4 | ⬜ NOT STARTED | — | — | — |
-| 17 | Support Services | 5 | ⬜ NOT STARTED | — | — | — |
-| 18 | Disaster Recovery | 5 | ⬜ NOT STARTED | — | — | — |
-| 19 | Observability Stack | 6 | ⬜ NOT STARTED | — | — | — |
-| 20 | Model Performance Tracker | 6 | ⬜ NOT STARTED | — | — | — |
-| 21 | API Gateway + Frontend | 7 | ⬜ NOT STARTED | — | — | — |
+| F1 | Foundation: Project Structure + Config Service | 0 | ✅ DONE | 2026-03-27 | 2026-03-27 | 42/42 tests pass. Supports canonical Layer 13 and general startup safety. |
+| F2 | Foundation: Early Security Primitives | 0 | ✅ DONE | 2026-03-28 | 2026-03-28 | 83/83 tests pass. Canonically belongs to Layer 15 Security. |
+| 1 | Data Ingestion Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Typed ingestion models + fetchers + normalizer implemented with 10 ingestion tests passing. |
+| 2 | Data Validation Service | 1 | ⬜ NOT STARTED | — | — | Canonical Layer 2. |
+| 3 | Message Bus (Kafka) | 1 | ⬜ NOT STARTED | — | — | — |
+| 4a | Candle Processor | 1 | ⬜ NOT STARTED | — | — | — |
+| 4b | OI Processor | 1 | ⬜ NOT STARTED | — | — | — |
+| 4c | DB Writer | 1 | ⬜ NOT STARTED | — | — | — |
+| 5 | Strategy Engine | 2 | ⬜ NOT STARTED | — | — | — |
+| 6 | Strategy Lifecycle Manager | 2 | ⬜ NOT STARTED | — | — | — |
+| 7 | Capital Allocation Layer | 2 | ⬜ NOT STARTED | — | — | — |
+| 8 | Risk Engine | 2 | ⬜ NOT STARTED | — | — | — |
+| 9 | Paper → Live Graduation Gate | 2 | ⬜ NOT STARTED | — | — | — |
+| 10 | Order Management System (OMS) | 3 | ⬜ NOT STARTED | — | — | — |
+| 11 | Reconciliation Service | 3 | ⬜ NOT STARTED | — | — | — |
+| 12 | Execution Service | 3 | ⬜ NOT STARTED | — | — | — |
+| 13 | Support Services | 4 | ⬜ NOT STARTED | — | — | Config service belongs here architecturally. |
+| 14 | Disaster Recovery | 4 | ⬜ NOT STARTED | — | — | — |
+| 15 | Security Layer | 4 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Core primitives done early in Foundation F2; layer integration still pending. |
+| 16 | Compliance / Reporting | 5 | ⬜ NOT STARTED | — | — | — |
+| 17 | Observability | 5 | ⬜ NOT STARTED | — | — | — |
+| 18 | Model / Strategy Performance Tracker | 5 | ⬜ NOT STARTED | — | — | — |
+| 19 | Auth Layer (Fyers) | 5 | ⬜ NOT STARTED | — | — | — |
+| 20 | API Gateway + Frontend | 6 | ⬜ NOT STARTED | — | — | — |
 
 **Status Legend:**
 - ⬜ NOT STARTED
@@ -412,7 +457,7 @@ PHASE 7 — INTERFACE           Layer 20      (API Gateway + Frontend)
 
 ---
 
-## Layer 1 Detail — Project Structure + Config Service ✅
+## Foundation Detail — Project Structure + Config Service ✅
 
 **Tasks**
 - [x] Create monorepo folder structure (`bdts/` with 20 layer packages)
@@ -436,37 +481,50 @@ PHASE 7 — INTERFACE           Layer 20      (API Gateway + Frontend)
 **DONE Criteria** ✅
 > Any developer can clone repo, copy `.env.example` to `.env`, fill credentials, run `make paper` and system starts cleanly.
 
-**Notes:** Layer complete. 42/42 tests pass.
+**Notes:** Foundation milestone complete. 42/42 tests pass.
+Architectural ownership: primarily Layer 13 Support Services, with general bootstrap support for the whole system.
 
 ---
 
-## Layer 2 Detail — Security Layer
+## Foundation Detail — Early Security Primitives for Canonical Layer 15 ✅
 
 **Tasks**
-- [ ] JWT authentication for all API endpoints
-- [ ] API key rotation mechanism
-- [ ] IP whitelisting middleware
-- [ ] Service-to-service internal auth tokens
-- [ ] Rate limiter on API gateway
-- [ ] Credentials masked in all log output
-- [ ] SSL/TLS for all external connections
-- [ ] Audit log entry for every auth success and failure
+- [x] JWT authentication primitives (`JWTService` — issue + verify HS256 tokens)
+- [x] IP whitelisting (`IPWhitelist` — exact IPs + CIDR ranges, empty = disabled)
+- [x] Rate limiter (`RateLimiter` — per-IP fixed-window, thread-safe)
+- [x] Credential log filter (`CredentialFilter` — masks secrets in all log records)
+- [x] Service-to-service internal auth tokens (`ServiceAuthToken` — HMAC-SHA256)
+- [x] Security exceptions hierarchy (`SecurityError`, `AuthenticationError`, `TokenExpiredError`, `IPBlockedError`, `RateLimitError`)
+- [x] `api.ip_whitelist` and `security.service_token_expiry_seconds` added to `base.yaml`
 
-**Tests**
-- [ ] Request without valid JWT returns 401
-- [ ] Request from non-whitelisted IP returns 403
-- [ ] Rate limit triggers after threshold
-- [ ] Credentials do not appear in any log file
-- [ ] Token expiry handled gracefully
+**Tests** — 83/83 passed (41 new security tests + 42 foundation regression)
+- [x] Valid JWT issued and verified correctly
+- [x] Expired token raises `TokenExpiredError`
+- [x] Invalid/tampered token raises `AuthenticationError`
+- [x] Wrong signing secret raises `AuthenticationError`
+- [x] Allowed IP passes whitelist check
+- [x] Blocked IP raises `IPBlockedError` with correct IP in error
+- [x] Empty whitelist allows all (disabled mode)
+- [x] CIDR range matching works
+- [x] Requests under rate limit pass
+- [x] Exceeding rate limit raises `RateLimitError`
+- [x] Credentials masked in log message string
+- [x] Credentials masked in log args (tuple and dict)
+- [x] Service token issued, verified, name preserved
+- [x] Expired service token raises `TokenExpiredError`
+- [x] Tampered service token raises `AuthenticationError`
 
-**DONE Criteria**
-> No request reaches business logic without passing auth. No credential appears in any log.
+**DONE Criteria** ✅
+> Security primitives are implemented and tested. Full canonical Layer 15 will be marked DONE only after these primitives are integrated into the API gateway and service boundaries.
 
-**Notes:** —
+**Notes:** This is not canonical Layer 2.
+These components belong to canonical Layer 15 Security, but were implemented early as a foundation milestone.
+SSL/TLS enforced at infrastructure level (nginx/load balancer) — not application code.
+Audit log entries for auth events will be wired in Layer 13 (Support Services / Audit Service).
 
 ---
 
-## Layer 3 Detail — Auth Layer (Fyers)
+## Layer 19 Detail — Auth Layer (Fyers)
 
 **Tasks**
 - [ ] Port `shared_project_engine/auth/` into new structure
@@ -495,6 +553,29 @@ PHASE 7 — INTERFACE           Layer 20      (API Gateway + Frontend)
 
 ---
 
+## Layer 1 Detail — Data Ingestion Service (In Progress)
+
+**Completed in this slice**
+- [x] Created typed ingestion snapshots (`QuoteSnapshot`, `OptionContractSnapshot`, `OptionChainSnapshot`, `VIXSnapshot`, `FuturesSnapshot`)
+- [x] Implemented `DataNormalizer` for quote, option chain, VIX, and futures payloads
+- [x] Added timestamp normalization support (epoch seconds, epoch milliseconds, ISO-8601)
+- [x] Added invalid-data rejection guards (non-positive prices, invalid option side, negative numeric fields)
+- [x] Added ingestion fetchers (`QuoteFetcher`, `OptionChainFetcher`, `VIXFetcher`, `FuturesFetcher`) with a broker connector protocol
+- [x] Exported canonical Layer 1 API in `bdts.ingestion`
+- [x] Added canonical Layer 1 test suite (`tests/test_canonical_layer1_ingestion.py`)
+
+**Tests**
+- [x] Canonical Layer 1 ingestion tests: 10/10 passing
+- [x] Full regression suite: 93/93 passing after Layer 1 additions
+
+**Pending to mark Layer 1 DONE**
+- [ ] Implement concrete `FyersConnector` adapter using live SDK/endpoints
+- [ ] Add `HistoryFetcher` and batch historical normalization path
+- [ ] Add retry/backoff, timeout, and provider error mapping strategy
+- [ ] Add ingestion service orchestration loop and publish-ready output contract for Layer 2
+
+---
+
 ## Decision Log
 
 > Record all major design decisions made during the build.
@@ -502,6 +583,7 @@ PHASE 7 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | Date | Decision | Reason |
 |------|----------|--------|
 | 2026-03-28 | Build from scratch | Existing codebase has 3 execution engines, scattered state, no Kafka/Redis/TimescaleDB. Redesigning would take longer than rebuilding clean. |
+| 2026-03-28 | Canonical layers are fixed; early work is tracked as Foundation milestones | Prevents future AI/developers from mislabeling config as Layer 1 or security as Layer 2. Architecture numbering remains stable even when implementation order differs. |
 | 2026-03-28 | Kafka as message bus | Decouples all layers. Any service restarts without affecting others. Natural replay for disaster recovery. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |

@@ -138,3 +138,8 @@ api:
   rate_limit_per_minute: 120
   jwt_algorithm: "HS256"
   jwt_expiry_minutes: 60
+  # Empty list disables IP whitelisting (allow all). Add IPs/CIDRs for production.
+  ip_whitelist: []
+
+security:
+  service_token_expiry_seconds: 300   # 5 minutes for internal service tokens
