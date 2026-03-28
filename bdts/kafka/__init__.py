@@ -2,6 +2,11 @@
 Canonical Layer 3: Message Bus (Kafka).
 """
 
+from bdts.kafka.consumer_contracts import (
+    ContractViolation,
+    validate_market_event,
+    validate_rejected_event,
+)
 from bdts.kafka.key_builder import KafkaKeyBuilder
 from bdts.kafka.producer import (
     ConfluentKafkaProducer,
@@ -20,6 +25,9 @@ __all__ = [
     "InMemoryProducer",
     "ConfluentKafkaProducer",
     "KafkaKeyBuilder",
+    "ContractViolation",
+    "validate_market_event",
+    "validate_rejected_event",
     "KafkaTopicMapper",
     "ValidatedMarketPublisher",
     "PublishSummary",

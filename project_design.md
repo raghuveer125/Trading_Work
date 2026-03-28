@@ -427,7 +427,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | F2 | Foundation: Early Security Primitives | 0 | ✅ DONE | 2026-03-28 | 2026-03-28 | 83/83 tests pass. Canonically belongs to Layer 15 Security. |
 | 1 | Data Ingestion Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Typed models + fetchers + normalizer + Layer 1->2 orchestration pipeline implemented. |
 | 2 | Data Validation Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | ValidationService integrated into ingestion pipeline (schema/zero-price/stale checks active before publish). |
-| 3 | Message Bus (Kafka) | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | In-memory producer contract + topic mapper + validated/rejected publisher implemented with Layer 3 tests. |
+| 3 | Message Bus (Kafka) | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Producer contract + key strategy + retry/idempotency + consumer contract tests completed (120/120 tests passing). |
 | 4a | Candle Processor | 1 | ⬜ NOT STARTED | — | — | — |
 | 4b | OI Processor | 1 | ⬜ NOT STARTED | — | — | — |
 | 4c | DB Writer | 1 | ⬜ NOT STARTED | — | — | — |
@@ -606,7 +606,7 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 
 ---
 
-## Layer 3 Detail — Message Bus (Kafka) (In Progress)
+## Layer 3 Detail — Message Bus (Kafka) ✅
 
 **Completed in this slice**
 - [x] Added producer contract (`MessageProducer`) and test implementation (`InMemoryProducer`)
@@ -621,13 +621,16 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 - [x] Added retry/backoff logic and publish metrics (`retries`, `failures`)
 - [x] Added idempotent publish guard (event-id dedupe cache)
 - [x] Added canonical Layer 3 test suite (`tests/test_canonical_layer3_kafka.py`)
+- [x] Added consumer-side contract validator and tests for downstream processors
 
 **Tests**
 - [x] Canonical Layer 3 tests: 5/5 passing
-- [x] Full regression suite: 117/117 passing after Layer 3 reliability hardening
+- [x] Layer 3 consumer contract tests: 3/3 passing
+- [x] Full regression suite: 120/120 passing after Layer 3 completion
 
-**Pending to mark Layer 3 DONE**
-- [ ] Add consumer-side contract tests for downstream processors
+**DONE Criteria** ✅
+- [x] Kafka publish path is contract-first, testable, and resilient (retry/idempotency)
+- [x] Downstream processor contract checks exist and are validated in tests
 
 ---
 
