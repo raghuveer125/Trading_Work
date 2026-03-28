@@ -647,10 +647,13 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 - [x] Added VWAP calculation in candle build path
 - [x] Exported Layer 4a processor API in `bdts.processors`
 - [x] Added canonical Layer 4a test suite (`tests/test_layer4a_candle_processor.py`)
+- [x] Added auto-healing stream processor (`AutoHealingCandleProcessor`) for missing-minute recovery
+- [x] Added backfill provider contract and synthetic fill fallback for partial backfill gaps
+- [x] Added Layer 4a auto-heal tests (`tests/test_layer4a_auto_heal.py`)
 
 **Tests**
-- [x] Layer 4a tests: 6/6 passing
-- [x] Full regression suite: 126/126 passing after Layer 4a baseline
+- [x] Layer 4a tests: 9/9 passing (candle + auto-heal)
+- [x] Full regression suite: 129/129 passing after Layer 4a auto-heal
 
 **Pending to mark Layer 4a DONE**
 - [ ] Add rolling multi-candle processing pipeline from Kafka events

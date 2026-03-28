@@ -32,6 +32,7 @@ class Candle:
     vwap: float
     hh: float
     ll: float
+    source: str = "live"
 
 
 def _minute_start(ts: datetime) -> datetime:
@@ -79,4 +80,5 @@ class CandleBuilder:
             vwap=vwap,
             hh=high_,
             ll=low_,
+            source="live",
         )
