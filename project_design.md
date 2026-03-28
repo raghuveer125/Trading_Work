@@ -630,6 +630,37 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 
 ---
 
+## Layer Separation Rule (Mandatory)
+
+To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
+
+- Kafka (Layer 3) is **data transport only**:
+  - topic routing
+  - partitioning
+  - delivery/retry/idempotency
+  - retention/replay
+- Explosion detection logic is **processing only** (Layer 4/5):
+  - sliding-window strike state
+  - explosive move rules
+  - confidence scoring
+  - dedupe/cooldown and signal generation
+
+Hard rule:
+- Layer 3 MUST NOT contain strategy/detection business logic.
+- Processing layers MUST NOT embed broker transport behavior.
+
+This separation is a non-negotiable architecture rule for all future AI/developer contributions.
+
+---
+
+## Next Step Roadmap (Post Layer 3 Foundation)
+
+1. Kafka Streams / Flink implementation for stateful explosion detection pipeline
+2. Confidence scoring module (AI-assisted) with deterministic fallback
+3. Auto-trading agent integration (signals -> risk -> OMS) with strict circuit-breaker controls
+
+---
+
 ## Decision Log
 
 > Record all major design decisions made during the build.
@@ -639,6 +670,7 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 | 2026-03-28 | Build from scratch | Existing codebase has 3 execution engines, scattered state, no Kafka/Redis/TimescaleDB. Redesigning would take longer than rebuilding clean. |
 | 2026-03-28 | Canonical layers are fixed; early work is tracked as Foundation milestones | Prevents future AI/developers from mislabeling config as Layer 1 or security as Layer 2. Architecture numbering remains stable even when implementation order differs. |
 | 2026-03-28 | Kafka as message bus | Decouples all layers. Any service restarts without affecting others. Natural replay for disaster recovery. |
+| 2026-03-28 | Enforce Layer 3 transport-only and keep explosion detector in Layer 4/5 | Clear separation of concerns prevents tight coupling, improves debugging, and enables independent scaling of data-plane and decision-plane workloads. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
