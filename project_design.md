@@ -565,11 +565,13 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 - [x] Added canonical Layer 1 test suite (`tests/test_canonical_layer1_ingestion.py`)
 - [x] Added `IngestionPipeline` with publish-ready bundle contract (`ValidatedMarketBundle`, `ValidatedPayload`)
 - [x] Wired Layer 2 validation at collection time for quote, option chain, VIX, and futures streams
+- [x] Added scalping-focused raw fields in ingestion snapshots (change, LTQ, bid/ask on options, Greeks: delta/gamma/theta/vega)
+- [x] Added configurable option-chain ATM depth filtering at ingestion stage (`atm_depth`, inferred/explicit ATM strike, underlying LTP)
 
 **Tests**
-- [x] Canonical Layer 1 ingestion tests: 10/10 passing
+- [x] Canonical Layer 1 ingestion tests: 11/11 passing
 - [x] Layer 1->2 integration tests: 3/3 passing (`tests/test_layer1_layer2_pipeline.py`)
-- [x] Full regression suite: 105/105 passing after Layer 1/2 integration
+- [x] Full regression suite: 111/111 passing after scalping-ingestion updates
 
 **Pending to mark Layer 1 DONE**
 - [ ] Implement concrete `FyersConnector` adapter using live SDK/endpoints

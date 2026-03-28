@@ -23,12 +23,15 @@ class _FakeConnector:
             "ltp": 22543.25,
             "bid": 22543.0,
             "ask": 22543.5,
+            "change": 120.4,
+            "ltq": 75,
             "timestamp": 1711600000,
         }
 
     def get_option_chain(self, index: str):
         return {
             "timestamp": 1711600020,
+            "underlying_ltp": 24505,
             "contracts": [
                 {
                     "symbol": f"{index}24500CE",
@@ -39,6 +42,11 @@ class _FakeConnector:
                     "oich": 1200,
                     "volume": 8400,
                     "iv": 18.2,
+                    "delta": 0.52,
+                    "gamma": 0.01,
+                    "theta": -4.1,
+                    "vega": 9.2,
+                    "change": 8.1,
                     "expiry": "2026-04-02",
                 },
                 {
@@ -50,6 +58,11 @@ class _FakeConnector:
                     "oich": -400,
                     "volume": 7300,
                     "iv": 17.8,
+                    "delta": -0.48,
+                    "gamma": 0.01,
+                    "theta": -3.8,
+                    "vega": 8.9,
+                    "change": -5.2,
                     "expiry": "2026-04-02",
                 },
             ],
@@ -62,6 +75,7 @@ class _FakeConnector:
         return {
             "symbol": f"{index}-FUT",
             "last_price": 22581.1,
+            "change": 45.2,
             "timestamp": 1711600099,
         }
 
@@ -83,6 +97,8 @@ class TestDataNormalizer:
         assert quote.ltp == 22300.5
         assert quote.bid == 22300.2
         assert quote.ask == 22300.8
+        assert quote.change == 0.0
+        assert quote.last_traded_qty == 0
         assert quote.timestamp.tzinfo is not None
 
     def test_normalize_quote_rejects_non_positive_ltp(self):
@@ -104,6 +120,8 @@ class TestDataNormalizer:
         assert len(chain.contracts) == 2
         assert chain.contracts[0].side == "CE"
         assert chain.contracts[1].side == "PE"
+        assert chain.underlying_ltp == 0.0
+        assert chain.atm_strike == 0.0
 
     def test_normalize_option_contract_rejects_invalid_side(self):
         as_of = datetime(2026, 3, 28, tzinfo=timezone.utc)
@@ -129,7 +147,27 @@ class TestDataNormalizer:
         )
         assert snap.symbol == "NIFTY50-FUT"
         assert snap.ltp == 22444.6
+        assert snap.change == 0.0
         assert snap.timestamp.tzinfo is not None
+
+    def test_normalize_option_chain_atm_depth_selection(self):
+        as_of = datetime(2026, 3, 28, 9, 30, tzinfo=timezone.utc)
+        chain = DataNormalizer.normalize_option_chain(
+            index="NIFTY50",
+            as_of=as_of,
+            underlying_ltp=24510,
+            atm_depth=1,
+            raw_contracts=[
+                {"strike": 24300, "side": "CE", "ltp": 200, "oi": 1000, "volume": 200, "iv": 14.5},
+                {"strike": 24400, "side": "CE", "ltp": 170, "oi": 1000, "volume": 200, "iv": 14.5},
+                {"strike": 24500, "side": "CE", "ltp": 140, "oi": 1000, "volume": 200, "iv": 14.5},
+                {"strike": 24600, "side": "CE", "ltp": 110, "oi": 1000, "volume": 200, "iv": 14.5},
+                {"strike": 24700, "side": "CE", "ltp": 90, "oi": 1000, "volume": 200, "iv": 14.5},
+            ],
+        )
+        assert chain.atm_strike == 24500
+        assert sorted({c.strike for c in chain.contracts}) == [24400, 24500, 24600]
+        assert chain.depth == 1
 
 
 class TestFetchers:
@@ -138,13 +176,19 @@ class TestFetchers:
         result = fetcher.fetch(index="NIFTY50", symbol="NSE:NIFTY50-INDEX")
         assert result.index == "NIFTY50"
         assert result.ltp > 0
+        assert result.change == 120.4
+        assert result.last_traded_qty == 75
 
     def test_option_chain_fetcher(self):
-        fetcher = OptionChainFetcher(connector=_FakeConnector())
+        fetcher = OptionChainFetcher(connector=_FakeConnector(), atm_depth=0)
         result = fetcher.fetch(index="NIFTY50")
         assert result.index == "NIFTY50"
         assert len(result.contracts) == 2
         assert {c.side for c in result.contracts} == {"CE", "PE"}
+        assert result.underlying_ltp == 24505.0
+        assert result.atm_strike == 24500.0
+        assert result.depth == 0
+        assert result.contracts[0].delta == 0.52
 
     def test_vix_fetcher(self):
         fetcher = VIXFetcher(connector=_FakeConnector())
@@ -156,3 +200,4 @@ class TestFetchers:
         result = fetcher.fetch(index="NIFTY50")
         assert result.symbol == "NIFTY50-FUT"
         assert result.ltp == 22581.1
+        assert result.change == 45.2

@@ -43,6 +43,8 @@ class DataNormalizer:
         ltp = float(cls._coalesce(raw, "ltp", "last_price", "lastTradedPrice"))
         bid = float(cls._coalesce(raw, "bid", "bid_price", default=ltp))
         ask = float(cls._coalesce(raw, "ask", "ask_price", default=ltp))
+        change = float(cls._coalesce(raw, "change", "net_change", "ch", default=0.0))
+        last_traded_qty = int(cls._coalesce(raw, "ltq", "last_traded_qty", default=0))
         ts = cls._parse_timestamp(cls._coalesce(raw, "timestamp", "ts", "t"))
 
         if ltp <= 0 or bid < 0 or ask < 0:
@@ -54,6 +56,8 @@ class DataNormalizer:
             bid=bid,
             ask=ask,
             timestamp=ts,
+            change=change,
+            last_traded_qty=last_traded_qty,
         )
 
     @classmethod
@@ -73,6 +77,13 @@ class DataNormalizer:
         oi_change = int(cls._coalesce(raw, "oich", "oi_change", default=0))
         volume = int(cls._coalesce(raw, "volume", "vol", default=0))
         iv = float(cls._coalesce(raw, "iv", "implied_volatility", default=0.0))
+        bid = float(cls._coalesce(raw, "bid", "bid_price", default=0.0))
+        ask = float(cls._coalesce(raw, "ask", "ask_price", default=0.0))
+        change = float(cls._coalesce(raw, "change", "net_change", "ch", default=0.0))
+        delta = float(cls._coalesce(raw, "delta", default=0.0))
+        gamma = float(cls._coalesce(raw, "gamma", default=0.0))
+        theta = float(cls._coalesce(raw, "theta", default=0.0))
+        vega = float(cls._coalesce(raw, "vega", default=0.0))
         symbol = str(cls._coalesce(raw, "symbol", default=f"{index}-{strike}-{side}"))
         expiry = str(cls._coalesce(raw, "expiry", "expiry_date", default=""))
         ts_raw = cls._coalesce(raw, "timestamp", "ts", "t", default=default_ts)
@@ -93,7 +104,40 @@ class DataNormalizer:
             iv=iv,
             expiry=expiry,
             timestamp=ts,
+            bid=bid,
+            ask=ask,
+            change=change,
+            delta=delta,
+            gamma=gamma,
+            theta=theta,
+            vega=vega,
         )
+
+    @staticmethod
+    def _infer_atm_strike(
+        contracts: Sequence[OptionContractSnapshot],
+        underlying_ltp: float,
+    ) -> float:
+        if not contracts or underlying_ltp <= 0:
+            return 0.0
+        return min(contracts, key=lambda c: abs(c.strike - underlying_ltp)).strike
+
+    @staticmethod
+    def _apply_atm_depth(
+        contracts: Sequence[OptionContractSnapshot],
+        atm_strike: float,
+        atm_depth: int | None,
+    ) -> list[OptionContractSnapshot]:
+        if not contracts:
+            return []
+        if atm_depth is None or atm_depth < 0:
+            return list(contracts)
+        if atm_depth == 0:
+            selected_strikes = {atm_strike}
+        else:
+            unique_strikes = sorted({c.strike for c in contracts}, key=lambda s: abs(s - atm_strike))
+            selected_strikes = set(unique_strikes[: (atm_depth * 2) + 1])
+        return [c for c in contracts if c.strike in selected_strikes]
 
     @classmethod
     def normalize_option_chain(
@@ -101,13 +145,25 @@ class DataNormalizer:
         index: str,
         raw_contracts: Sequence[Mapping[str, Any]],
         as_of: Any,
+        underlying_ltp: float = 0.0,
+        atm_strike: float = 0.0,
+        atm_depth: int | None = None,
     ) -> OptionChainSnapshot:
         ts = cls._parse_timestamp(as_of)
-        contracts = [
+        contracts_all = [
             cls.normalize_option_contract(index=index, raw=row, default_ts=ts)
             for row in raw_contracts
         ]
-        return OptionChainSnapshot(index=index, timestamp=ts, contracts=contracts)
+        resolved_atm = atm_strike or cls._infer_atm_strike(contracts_all, underlying_ltp)
+        filtered_contracts = cls._apply_atm_depth(contracts_all, resolved_atm, atm_depth)
+        return OptionChainSnapshot(
+            index=index,
+            timestamp=ts,
+            contracts=filtered_contracts,
+            underlying_ltp=underlying_ltp,
+            atm_strike=resolved_atm,
+            depth=-1 if atm_depth is None else atm_depth,
+        )
 
     @classmethod
     def normalize_vix(cls, raw: Mapping[str, Any]) -> VIXSnapshot:
@@ -121,7 +177,8 @@ class DataNormalizer:
     def normalize_futures(cls, index: str, raw: Mapping[str, Any]) -> FuturesSnapshot:
         symbol = str(cls._coalesce(raw, "symbol", "ticker", default=f"{index}-FUT"))
         ltp = float(cls._coalesce(raw, "ltp", "last_price"))
+        change = float(cls._coalesce(raw, "change", "net_change", "ch", default=0.0))
         ts = cls._parse_timestamp(cls._coalesce(raw, "timestamp", "ts", "t"))
         if ltp <= 0:
             raise ValueError("invalid futures price")
-        return FuturesSnapshot(symbol=symbol, index=index, ltp=ltp, timestamp=ts)
+        return FuturesSnapshot(symbol=symbol, index=index, ltp=ltp, timestamp=ts, change=change)

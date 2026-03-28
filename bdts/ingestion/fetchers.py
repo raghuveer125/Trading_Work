@@ -38,15 +38,30 @@ class QuoteFetcher:
 
 
 class OptionChainFetcher:
-    def __init__(self, connector: FyersConnector, normalizer: DataNormalizer | None = None) -> None:
+    def __init__(
+        self,
+        connector: FyersConnector,
+        normalizer: DataNormalizer | None = None,
+        atm_depth: int | None = None,
+    ) -> None:
         self._connector = connector
         self._normalizer = normalizer or DataNormalizer()
+        self._atm_depth = atm_depth
 
     def fetch(self, index: str) -> OptionChainSnapshot:
         payload = self._connector.get_option_chain(index)
         contracts = payload.get("contracts", [])
         as_of = payload.get("timestamp") or payload.get("as_of")
-        return self._normalizer.normalize_option_chain(index=index, raw_contracts=contracts, as_of=as_of)
+        underlying_ltp = float(payload.get("underlying_ltp", payload.get("spot_ltp", 0.0)))
+        atm_strike = float(payload.get("atm_strike", 0.0))
+        return self._normalizer.normalize_option_chain(
+            index=index,
+            raw_contracts=contracts,
+            as_of=as_of,
+            underlying_ltp=underlying_ltp,
+            atm_strike=atm_strike,
+            atm_depth=self._atm_depth,
+        )
 
 
 class VIXFetcher:

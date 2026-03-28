@@ -19,6 +19,8 @@ class QuoteSnapshot:
     bid: float
     ask: float
     timestamp: datetime
+    change: float = 0.0
+    last_traded_qty: int = 0
 
 
 @dataclass(frozen=True)
@@ -34,6 +36,13 @@ class OptionContractSnapshot:
     iv: float
     expiry: str
     timestamp: datetime
+    bid: float = 0.0
+    ask: float = 0.0
+    change: float = 0.0
+    delta: float = 0.0
+    gamma: float = 0.0
+    theta: float = 0.0
+    vega: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -41,6 +50,9 @@ class OptionChainSnapshot:
     index: str
     timestamp: datetime
     contracts: list[OptionContractSnapshot]
+    underlying_ltp: float = 0.0
+    atm_strike: float = 0.0
+    depth: int = 0
 
 
 @dataclass(frozen=True)
@@ -55,3 +67,4 @@ class FuturesSnapshot:
     index: str
     ltp: float
     timestamp: datetime
+    change: float = 0.0
