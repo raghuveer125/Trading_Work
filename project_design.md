@@ -432,7 +432,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 4b | OI Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | PCR/MaxPain/OI metrics + internal Greeks + 1m dedupe/state + quality flags + publisher contract implemented (142/142 tests passing). |
 | 4c | DB Writer | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Non-blocking buffered DB writer + topic router + dedupe/idempotency + sink contract tests completed (148/148 tests passing). |
 | 5 | Strategy Engine | 2 | ✅ DONE | 2026-03-28 | 2026-03-28 | Hardened Layer 5 completed: runtime config reload, dynamic registry, deterministic A/B variants, explainability trace, config-driven confidence + dedupe/cooldown, and signals.raw publisher (156/156 tests passing). |
-| 6 | Strategy Lifecycle Manager | 2 | ⬜ NOT STARTED | — | — | — |
+| 6 | Strategy Lifecycle Manager | 2 | ✅ DONE | 2026-03-28 | 2026-03-28 | Stateful lifecycle governance completed: strict topic split, strategy states, cooldown/rate-limit/max-active guards, dynamic risk gating, conflict suppression, and audit-first publisher contracts (164/164 tests passing). |
 | 7 | Capital Allocation Layer | 2 | ⬜ NOT STARTED | — | — | — |
 | 8 | Risk Engine | 2 | ⬜ NOT STARTED | — | — | — |
 | 9 | Paper → Live Graduation Gate | 2 | ⬜ NOT STARTED | — | — | — |
@@ -858,6 +858,47 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 6 Detail — Strategy Lifecycle Manager ✅
+
+**Completed in this slice**
+- [x] Added canonical Layer 6 lifecycle manager (`StrategyLifecycleManager`)
+- [x] Added strict topic contract separation:
+  - [x] input from Layer 5 raw stream (`signal_raw` / `market_signal_raw`)
+  - [x] output validated stream: `market.<index>.signals.validated`
+  - [x] output audit stream: `market.<index>.signals.audit`
+- [x] Added strategy/variant lifecycle states:
+  - [x] `ENABLED`
+  - [x] `PAUSED`
+  - [x] `DISABLED`
+  - [x] `SHADOW`
+  - [x] `COOLDOWN`
+- [x] Added stateful governance controls:
+  - [x] cooldown blocking
+  - [x] rate limiting (signals per minute)
+  - [x] max active signals (TTL-based)
+- [x] Added dynamic risk gating (config-driven, Layer 4b context):
+  - [x] PCR extremes
+  - [x] gamma instability by absolute GEX
+  - [x] optional OI spike block
+- [x] Added conflict handling:
+  - [x] conflict tagging and lower-confidence suppression
+- [x] Added rollout scoping:
+  - [x] index/symbol/time-window scope checks
+- [x] Added runtime config reload + validation (`LifecycleConfigManager`)
+- [x] Added canonical Layer 6 publisher (`LifecyclePublisher`) with audit-first behavior
+- [x] Added canonical Layer 6 tests (`tests/test_layer6_lifecycle_manager.py`)
+
+**Tests**
+- [x] Layer 6 tests: 8/8 passing
+- [x] Full regression suite: 164/164 passing after Layer 6 completion
+
+**DONE Criteria** ✅
+- [x] Layer 6 performs only allow/block/shadow lifecycle governance
+- [x] No strategy generation logic and no execution logic in lifecycle layer
+- [x] Every decision is traceable through audit output
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -903,6 +944,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-28 | Layer 4c uses non-blocking buffered writes with deterministic topic-to-sink routing | Prevents ingest stalls during downstream DB latency while keeping replay/idempotency behavior testable and reproducible. |
 | 2026-03-28 | Layer 5 consumes merged 4a + 4b snapshots with derivatives-aware scoring | Ensures signal decisions use both price and positioning context (Max Pain/Gamma/OI), improving explainability and reducing single-feature bias. |
 | 2026-03-28 | Layer 5 hardened as config-first registry with deterministic A/B + explainability trace | Enables runtime tuning and controlled experimentation without redeploy while keeping every emitted signal reproducible and debuggable. |
+| 2026-03-28 | Layer 6 enforces strict raw/validated/audit signal topic split with stateful lifecycle gates | Prevents policy ambiguity and gives deterministic governance (allow/block/shadow) with full traceability before downstream risk/execution layers. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
