@@ -663,6 +663,70 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 
 ---
 
+## Layer 4a Standard — Market Feature Engine
+
+Objective:
+Transform raw tick streams into continuous event-time candles and config-driven technical features for downstream strategy/AI layers.
+
+### Input / Partition Contract
+
+- Input topics may include:
+  - `market.<index>.ticks` (underlying)
+  - `market.<index>.options.ticks` (option contracts)
+- Partition key must preserve per-instrument ordering:
+  - preferred: `index:expiry:strike:option_type`
+  - fallback: canonical `symbol`
+
+### Candle Generation Contract
+
+- Candle generation is event-time based (never processing-time based).
+- 1-minute candles are mandatory baseline output.
+- Candle identity key (idempotency): `symbol + resolution + start_ts`.
+- Late or duplicate ticks must update/overwrite the same candle identity, not create a new one.
+
+### Gap Recovery Contract (Auto-Heal)
+
+- Missing minute detection is mandatory.
+- Recovery priority:
+  1. historical backfill source (preferred)
+  2. synthetic carry-forward candle (fallback)
+- Every recovered candle must carry a source marker:
+  - `source = live | backfill | synthetic_backfill`
+- If synthetic streak exceeds configured threshold, signal generation must be paused for that instrument.
+
+### Indicator Engine Contract
+
+- Indicators are config-driven via registry/plugin pattern.
+- Indicator definitions are not hardcoded in the orchestration path.
+- Multiple instances must be supported (e.g. `EMA(9)`, `EMA(21)`).
+- Warmup handling is mandatory:
+  - insufficient history => `null` value + `warmup=true`
+  - never emit misleading default numeric values for unwarmed indicators.
+
+### VWAP / Session Contract
+
+- VWAP must reset at IST trading session boundaries.
+- Half-day and special session calendars must be configurable.
+
+### Output Contract
+
+- Features topic must remain separate from tick/candle topics.
+- Recommended naming: `market.<index>.features.1m` (or canonical equivalent).
+- Feature payload must include:
+  - candle fields
+  - indicator block
+  - `source`
+  - `warmup_flags`
+  - config version
+
+### Config Reload / Replay Contract
+
+- Indicator config changes must be versioned and activation-time bounded.
+- Hot reload must not corrupt in-flight state.
+- Replay/backtest mode must be deterministic and produce stable outputs for identical input streams.
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
