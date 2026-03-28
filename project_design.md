@@ -429,7 +429,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 2 | Data Validation Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | ValidationService integrated into ingestion pipeline (schema/zero-price/stale checks active before publish). |
 | 3 | Message Bus (Kafka) | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Producer contract + key strategy + retry/idempotency + consumer contract tests completed (120/120 tests passing). |
 | 4a | Candle Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Candle/indicator engine, auto-heal, 5m rollup, warmup-safe features, and publisher contract completed (136/136 tests passing). |
-| 4b | OI Processor | 1 | ⬜ NOT STARTED | — | — | — |
+| 4b | OI Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | PCR/MaxPain/OI metrics + internal Greeks + 1m dedupe/state + quality flags + publisher contract implemented (142/142 tests passing). |
 | 4c | DB Writer | 1 | ⬜ NOT STARTED | — | — | — |
 | 5 | Strategy Engine | 2 | ⬜ NOT STARTED | — | — | — |
 | 6 | Strategy Lifecycle Manager | 2 | ⬜ NOT STARTED | — | — | — |
@@ -733,6 +733,51 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 4b Detail — OI & Derivatives Feature Engine ✅
+
+**Completed in this slice**
+- [x] Added stateful OI feature engine (`OIFeatureEngine`) with fixed 1-minute processing
+- [x] Added interval dedupe contract (same interval + same snapshot signature => skip)
+- [x] Added PCR metrics:
+  - [x] `pcr_oi`
+  - [x] `pcr_volume`
+- [x] Added max-pain computation (`max_pain_strike`)
+- [x] Added OI aggregates:
+  - [x] `total_ce_oi`, `total_pe_oi`, `total_oi`
+  - [x] `oi_change`, `oi_change_percent`
+- [x] Added strike-level buildup signals:
+  - [x] `LONG_BUILDUP`
+  - [x] `SHORT_BUILDUP`
+  - [x] `SHORT_COVERING`
+  - [x] `LONG_UNWINDING`
+- [x] Added internal Black-Scholes Greeks computation (no external API):
+  - [x] `delta`, `gamma`, `theta`, `vega`
+- [x] Added aggregate derivatives metrics:
+  - [x] `gamma_exposure`
+  - [x] `theta_pressure`
+- [x] Added advanced derivative signals:
+  - [x] `GAMMA_WALL`
+  - [x] `GAMMA_FLIP`
+  - [x] `NEGATIVE_GEX`
+- [x] Added quality flags:
+  - [x] `is_partial_chain`
+  - [x] `missing_strikes`
+  - [x] `warmup`
+- [x] Added 4b stream processor (`OIStreamProcessor`) with optional underlying sync from quote stream
+- [x] Added 4b publisher contract (`OIFeaturePublisher`) to `market.<index>.oi_features`
+- [x] Added canonical 4b tests (`tests/test_layer4b_oi_engine.py`)
+
+**Tests**
+- [x] Layer 4b tests: 6/6 passing
+- [x] Full regression suite: 142/142 passing after Layer 4b completion
+
+**DONE Criteria** ✅
+- [x] OI/derivatives features are reproducible, stateful, and time-aligned
+- [x] Greeks are internally computed with deterministic model assumptions
+- [x] Feature outputs are isolated from candle/tick topics and strategy decision logic
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -774,6 +819,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-28 | Canonical layers are fixed; early work is tracked as Foundation milestones | Prevents future AI/developers from mislabeling config as Layer 1 or security as Layer 2. Architecture numbering remains stable even when implementation order differs. |
 | 2026-03-28 | Kafka as message bus | Decouples all layers. Any service restarts without affecting others. Natural replay for disaster recovery. |
 | 2026-03-28 | Enforce Layer 3 transport-only and keep explosion detector in Layer 4/5 | Clear separation of concerns prevents tight coupling, improves debugging, and enables independent scaling of data-plane and decision-plane workloads. |
+| 2026-03-28 | Layer 4b Greeks must be computed internally (Black-Scholes baseline) | Removes external API dependency, keeps replay deterministic, and preserves consistent feature generation across live and backtest modes. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
