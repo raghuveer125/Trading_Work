@@ -430,7 +430,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 3 | Message Bus (Kafka) | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Producer contract + key strategy + retry/idempotency + consumer contract tests completed (120/120 tests passing). |
 | 4a | Candle Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Candle/indicator engine, auto-heal, 5m rollup, warmup-safe features, and publisher contract completed (136/136 tests passing). |
 | 4b | OI Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | PCR/MaxPain/OI metrics + internal Greeks + 1m dedupe/state + quality flags + publisher contract implemented (142/142 tests passing). |
-| 4c | DB Writer | 1 | ⬜ NOT STARTED | — | — | — |
+| 4c | DB Writer | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Non-blocking buffered DB writer + topic router + dedupe/idempotency + sink contract tests completed (148/148 tests passing). |
 | 5 | Strategy Engine | 2 | ⬜ NOT STARTED | — | — | — |
 | 6 | Strategy Lifecycle Manager | 2 | ⬜ NOT STARTED | — | — | — |
 | 7 | Capital Allocation Layer | 2 | ⬜ NOT STARTED | — | — | — |
@@ -778,6 +778,38 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 4c Detail — DB Writer ✅
+
+**Completed in this slice**
+- [x] Added canonical Layer 4c non-blocking DB writer (`NonBlockingDBWriter`)
+- [x] Added topic-routing contract (`DBTopicRouter`) with explicit separation:
+  - [x] market feature/candle/OI topics -> Timescale sink
+  - [x] signals/orders/audit/risk topics -> PostgreSQL sink
+  - [x] positions/heartbeat topics -> Redis sink
+- [x] Added deterministic idempotency key hashing per event
+- [x] Added enqueue contract:
+  - [x] non-blocking buffering only on ingress
+  - [x] duplicate skip
+  - [x] unsupported-topic reject
+  - [x] buffer-full reject
+- [x] Added batched drain contract:
+  - [x] grouped writes by `(target, table)`
+  - [x] partial-failure safe summary (`written`, `batches`, `failures`)
+- [x] Added in-memory sink implementation for deterministic contract testing
+- [x] Exported Layer 4c API in `bdts.db`
+- [x] Added canonical Layer 4c test suite (`tests/test_layer4c_db_writer.py`)
+
+**Tests**
+- [x] Layer 4c tests: 6/6 passing
+- [x] Full regression suite: 148/148 passing after Layer 4c completion
+
+**DONE Criteria** ✅
+- [x] Persistence ingress path is non-blocking and replay-safe
+- [x] Routing is deterministic and topic/domain separated
+- [x] Layer 4c remains computation-free (no strategy logic)
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -820,6 +852,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-28 | Kafka as message bus | Decouples all layers. Any service restarts without affecting others. Natural replay for disaster recovery. |
 | 2026-03-28 | Enforce Layer 3 transport-only and keep explosion detector in Layer 4/5 | Clear separation of concerns prevents tight coupling, improves debugging, and enables independent scaling of data-plane and decision-plane workloads. |
 | 2026-03-28 | Layer 4b Greeks must be computed internally (Black-Scholes baseline) | Removes external API dependency, keeps replay deterministic, and preserves consistent feature generation across live and backtest modes. |
+| 2026-03-28 | Layer 4c uses non-blocking buffered writes with deterministic topic-to-sink routing | Prevents ingest stalls during downstream DB latency while keeping replay/idempotency behavior testable and reproducible. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
