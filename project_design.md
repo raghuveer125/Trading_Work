@@ -427,7 +427,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | F2 | Foundation: Early Security Primitives | 0 | ✅ DONE | 2026-03-28 | 2026-03-28 | 83/83 tests pass. Canonically belongs to Layer 15 Security. |
 | 1 | Data Ingestion Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Typed models + fetchers + normalizer + Layer 1->2 orchestration pipeline implemented. |
 | 2 | Data Validation Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | ValidationService integrated into ingestion pipeline (schema/zero-price/stale checks active before publish). |
-| 3 | Message Bus (Kafka) | 1 | ⬜ NOT STARTED | — | — | — |
+| 3 | Message Bus (Kafka) | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | In-memory producer contract + topic mapper + validated/rejected publisher implemented with Layer 3 tests. |
 | 4a | Candle Processor | 1 | ⬜ NOT STARTED | — | — | — |
 | 4b | OI Processor | 1 | ⬜ NOT STARTED | — | — | — |
 | 4c | DB Writer | 1 | ⬜ NOT STARTED | — | — | — |
@@ -603,6 +603,30 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 **Pending to mark Layer 2 DONE**
 - [ ] Define and enforce exact input schema contract for all ingestion payload variants
 - [ ] Add structured reject event mapping for downstream `market.validated.*` / dead-letter flow
+
+---
+
+## Layer 3 Detail — Message Bus (Kafka) (In Progress)
+
+**Completed in this slice**
+- [x] Added producer contract (`MessageProducer`) and test implementation (`InMemoryProducer`)
+- [x] Added topic mapper (`KafkaTopicMapper`) with config-driven topic keys
+- [x] Added publisher service (`ValidatedMarketPublisher`) to publish:
+  - accepted payloads to raw market topics (`market.quotes`, `market.optionchain`, `market.vix`, `market.futures`)
+  - accepted payloads to validated topics (`market.validated.<stream>`)
+  - rejected payloads to dead-letter topic (`market.rejected`)
+- [x] Added publish summary contract for tracking publish counts
+- [x] Added canonical Layer 3 test suite (`tests/test_canonical_layer3_kafka.py`)
+
+**Tests**
+- [x] Canonical Layer 3 tests: 3/3 passing
+- [x] Full regression suite: 115/115 passing after Layer 3 foundation
+
+**Pending to mark Layer 3 DONE**
+- [ ] Implement concrete Kafka adapter (`confluent-kafka` producer) behind `MessageProducer`
+- [ ] Add partition key strategy and idempotent publish behavior
+- [ ] Add retry/backoff + error metrics for publish failures
+- [ ] Add consumer-side contract tests for downstream processors
 
 ---
 
