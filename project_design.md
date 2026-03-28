@@ -425,8 +425,8 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 |---|-------|-------|--------|---------|-----------|-------|
 | F1 | Foundation: Project Structure + Config Service | 0 | ✅ DONE | 2026-03-27 | 2026-03-27 | 42/42 tests pass. Supports canonical Layer 13 and general startup safety. |
 | F2 | Foundation: Early Security Primitives | 0 | ✅ DONE | 2026-03-28 | 2026-03-28 | 83/83 tests pass. Canonically belongs to Layer 15 Security. |
-| 1 | Data Ingestion Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Typed ingestion models + fetchers + normalizer implemented with 10 ingestion tests passing. |
-| 2 | Data Validation Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | ValidationService implemented: schema, zero-price, stale-timestamp checks with 9 validation tests passing. |
+| 1 | Data Ingestion Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Typed models + fetchers + normalizer + Layer 1->2 orchestration pipeline implemented. |
+| 2 | Data Validation Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | ValidationService integrated into ingestion pipeline (schema/zero-price/stale checks active before publish). |
 | 3 | Message Bus (Kafka) | 1 | ⬜ NOT STARTED | — | — | — |
 | 4a | Candle Processor | 1 | ⬜ NOT STARTED | — | — | — |
 | 4b | OI Processor | 1 | ⬜ NOT STARTED | — | — | — |
@@ -563,16 +563,18 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 - [x] Added ingestion fetchers (`QuoteFetcher`, `OptionChainFetcher`, `VIXFetcher`, `FuturesFetcher`) with a broker connector protocol
 - [x] Exported canonical Layer 1 API in `bdts.ingestion`
 - [x] Added canonical Layer 1 test suite (`tests/test_canonical_layer1_ingestion.py`)
+- [x] Added `IngestionPipeline` with publish-ready bundle contract (`ValidatedMarketBundle`, `ValidatedPayload`)
+- [x] Wired Layer 2 validation at collection time for quote, option chain, VIX, and futures streams
 
 **Tests**
 - [x] Canonical Layer 1 ingestion tests: 10/10 passing
-- [x] Full regression suite: 93/93 passing after Layer 1 additions
+- [x] Layer 1->2 integration tests: 3/3 passing (`tests/test_layer1_layer2_pipeline.py`)
+- [x] Full regression suite: 105/105 passing after Layer 1/2 integration
 
 **Pending to mark Layer 1 DONE**
 - [ ] Implement concrete `FyersConnector` adapter using live SDK/endpoints
 - [ ] Add `HistoryFetcher` and batch historical normalization path
 - [ ] Add retry/backoff, timeout, and provider error mapping strategy
-- [ ] Add ingestion service orchestration loop and publish-ready output contract for Layer 2
 
 ---
 
@@ -589,13 +591,12 @@ Audit log entries for auth events will be wired in Layer 13 (Support Services / 
 
 **Tests**
 - [x] Canonical Layer 2 validation tests: 9/9 passing
-- [x] Full regression suite: 102/102 passing after Layer 2 additions
+- [x] Full regression suite: 105/105 passing after Layer 2 + Layer 1 integration
 
 **Pending to mark Layer 2 DONE**
 - [ ] Define and enforce exact input schema contract for all ingestion payload variants
 - [ ] Add field-level range sanity checks (spread sanity, IV bounds, OI variance constraints)
 - [ ] Add structured reject event mapping for downstream `market.validated.*` / dead-letter flow
-- [ ] Integrate validation into Layer 1 orchestration before Layer 3 publish path
 
 ---
 

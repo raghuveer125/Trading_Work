@@ -18,6 +18,11 @@ from bdts.ingestion.models import (
     VIXSnapshot,
 )
 from bdts.ingestion.normalizer import DataNormalizer
+from bdts.ingestion.pipeline import (
+    IngestionPipeline,
+    ValidatedMarketBundle,
+    ValidatedPayload,
+)
 
 __all__ = [
     "DataNormalizer",
@@ -25,6 +30,9 @@ __all__ = [
     "OptionChainFetcher",
     "VIXFetcher",
     "FuturesFetcher",
+    "IngestionPipeline",
+    "ValidatedPayload",
+    "ValidatedMarketBundle",
     "QuoteSnapshot",
     "OptionContractSnapshot",
     "OptionChainSnapshot",
