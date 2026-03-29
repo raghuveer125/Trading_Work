@@ -43,7 +43,6 @@ bdts_start() {
 }
 
 bdts_token() {
-  set -eo pipefail
   cd "$BDTS_ROOT"
   source .venv/bin/activate
   set -a
@@ -142,7 +141,6 @@ _bdts_validate_jwt_like() {
 }
 
 bdts_set_fyers_token() {
-  set -eo pipefail
   cd "$BDTS_ROOT"
   source .venv/bin/activate
 
