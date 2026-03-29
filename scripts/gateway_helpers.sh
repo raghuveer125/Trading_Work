@@ -15,6 +15,7 @@
 #   bdts_watchlist_init    # create watchlist table
 #   bdts_watchlist_add ... # add symbols to DB-backed watchlist
 #   bdts_watchlist_list    # list DB-backed watchlist symbols
+#   bdts_watchlist_load_index NIFTY50 [--replace]
 #   bdts_index_init        # create index constituent table
 #   bdts_index_seed_all    # seed Nifty50, Sensex, BankNifty into DB
 #   bdts_index_list ...    # list one index from DB
@@ -178,6 +179,12 @@ bdts_watchlist_list() {
   cd "$BDTS_ROOT"
   source .venv/bin/activate
   python3 scripts/watchlist_db_tool.py --env-file "$BDTS_ENV_FILE" list
+}
+
+bdts_watchlist_load_index() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  python3 scripts/watchlist_db_tool.py --env-file "$BDTS_ENV_FILE" load-index "$@"
 }
 
 bdts_index_init() {
