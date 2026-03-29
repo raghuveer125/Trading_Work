@@ -439,7 +439,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 10 | Order Management System (OMS) | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic OMS implemented with intent translation, strict order state machine, idempotency/replay safety, position netting, and order/position event publishers (190/190 tests passing). |
 | 11 | Reconciliation Service | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Continuous reconciliation completed with truth hierarchy, grace-window checks, idempotent auto-corrections, drift thresholds, and reconciliation audit/breach publishers (195/195 tests passing). |
 | 12 | Execution Service | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Unified paper/live execution service completed with retry-safe adapter dispatch, callback handling, and deterministic execution/broker event publishing back to OMS and reconciliation streams (202/202 tests passing). |
-| 13 | Support Services | 4 | ⬜ NOT STARTED | — | — | Config service belongs here architecturally. |
+| 13 | Support Services | 4 | ✅ DONE | 2026-03-29 | 2026-03-29 | Event-driven support services completed: severity-aware notifications, IST scheduler, safe runtime config reload, immutable append-only audit, and system.* topic publishers (207/207 tests passing). |
 | 14 | Disaster Recovery | 4 | ⬜ NOT STARTED | — | — | — |
 | 15 | Security Layer | 4 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Core primitives done early in Foundation F2; layer integration still pending. |
 | 16 | Compliance / Reporting | 5 | ⬜ NOT STARTED | — | — | — |
@@ -1123,6 +1123,44 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 13 Detail — Support Services ✅
+
+**Completed in this slice**
+- [x] Added canonical support hub (`SupportServicesHub`) using event-bus listener pattern
+- [x] Added notification service (`NotificationService`):
+  - [x] severity levels (`INFO`, `WARNING`, `CRITICAL`)
+  - [x] warning throttling + dedupe
+  - [x] critical immediate channel fanout contract
+- [x] Added scheduler service (`SchedulerService`):
+  - [x] timezone-aware scheduling (IST)
+  - [x] trading-calendar aware baseline (weekday market routines)
+  - [x] configurable market open/close/reset/healthcheck triggers
+- [x] Added runtime config integration (`RuntimeConfigController`):
+  - [x] validate-before-apply
+  - [x] safe fallback to last known good config
+  - [x] config version propagation via events
+- [x] Added immutable append-only audit service (`AuditService`):
+  - [x] write-only append path
+  - [x] schema-versioned records
+  - [x] idempotent append dedupe
+- [x] Added canonical publisher (`SupportPublisher`) with strict outputs:
+  - [x] `system.notifications`
+  - [x] `system.scheduler.events`
+  - [x] `system.config.events`
+  - [x] `system.audit.logs`
+- [x] Added canonical Layer 13 tests (`tests/test_layer13_support_services.py`)
+
+**Tests**
+- [x] Layer 13 tests: 5/5 passing
+- [x] Full regression suite: 207/207 passing after Layer 13 completion
+
+**DONE Criteria** ✅
+- [x] Support services are fully decoupled and event-driven
+- [x] Runtime config reload is safe and reversible
+- [x] Audit log behavior is immutable-style and append-only
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1175,6 +1213,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 10 OMS enforces idempotent intent translation with strict state transitions | Keeps order/position state deterministic and replay-safe while separating OMS state logic from downstream broker execution adapters. |
 | 2026-03-29 | Layer 11 reconciliation uses broker-preferred execution/position truth with idempotent sync | Detects and safely corrects state drift while escalating high-risk mismatches (unknown orders, major drifts) without creating correction loops. |
 | 2026-03-29 | Layer 12 executes through a unified paper/live adapter with deterministic callbacks | Preserves a single execution contract across modes and ensures retry/callback behavior is auditable without polluting OMS with broker logic. |
+| 2026-03-29 | Layer 13 support services enforce event-driven ops with immutable audit and safe config reload | Improves live operability by making notifications/scheduling/config/audit decoupled, controllable, and failure-resilient. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
