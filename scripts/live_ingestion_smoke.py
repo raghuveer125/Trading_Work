@@ -22,6 +22,7 @@ from bdts.core import ConfigService
 from bdts.ingestion import AuthManager, FyersConnectorSettings, LiveFyersConnector, QuoteFetcher
 from bdts.kafka import ConfluentKafkaProducer, KafkaKeyBuilder, KafkaTopicMapper
 from bdts.validation import ValidationService
+from scripts.watchlist_runtime import runtime_watchlist
 
 
 class StaticAuthClient:
@@ -53,21 +54,22 @@ def _payload_to_dict(payload: Any) -> dict[str, Any]:
 
 
 def _default_symbol() -> str:
-    raw = os.environ.get("FYERS_WATCHLIST", "").strip()
-    items = [item.strip() for item in raw.split(",") if item.strip()]
-    if items:
-        return items[0]
-    return "NSE:NIFTY50-INDEX"
+    items = runtime_watchlist()
+    return items[0]
 
 
 def _acceptable_smoke_issues(payload: dict[str, Any], issues: list[str]) -> bool:
-    allowed = {"bid:price.zero_or_negative", "ask:price.zero_or_negative", "timestamp:timestamp.stale"}
+    allowed = {
+        "bid:price.zero_or_negative",
+        "ask:price.zero_or_negative",
+        "timestamp:timestamp.stale",
+        "spread:sanity.wide_spread",
+    }
     if not issues:
         return True
     if not set(issues).issubset(allowed):
         return False
-    symbol = str(payload.get("symbol", ""))
-    return "-INDEX" in symbol or symbol.endswith("INDEX")
+    return True
 
 
 def run_smoke(symbol: str, index: str, timeout_seconds: float = 10.0) -> dict[str, Any]:

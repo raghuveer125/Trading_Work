@@ -22,14 +22,11 @@ from bdts.core import ConfigService
 from bdts.ingestion import AuthManager, FyersConnectorSettings, LiveFyersConnector, QuoteFetcher
 from bdts.kafka import ConfluentKafkaProducer, KafkaKeyBuilder, KafkaTopicMapper
 from bdts.validation import ValidationService
+from scripts.watchlist_runtime import runtime_watchlist
 
 
 def _watchlist() -> list[str]:
-    raw = os.environ.get("FYERS_WATCHLIST", "").strip()
-    items = [item.strip() for item in raw.split(",") if item.strip()]
-    if items:
-        return items
-    return ["NSE:NIFTY50-INDEX"]
+    return list(runtime_watchlist())
 
 
 def run_watchlist_ingestion(limit: int | None = None, timeout_seconds: float = 10.0) -> dict[str, Any]:

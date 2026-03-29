@@ -12,6 +12,9 @@
 #   bdts_auth_begin     # open FYERS login page in browser
 #   bdts_ingest_smoke   # fetch one live quote -> Kafka -> consume back
 #   bdts_ingest_watchlist  # fetch watchlist quotes -> Kafka -> consume back
+#   bdts_watchlist_init    # create watchlist table
+#   bdts_watchlist_add ... # add symbols to DB-backed watchlist
+#   bdts_watchlist_list    # list DB-backed watchlist symbols
 #   bdts_stop_api       # stop running BDTS API on port 8000
 #   bdts_set_fyers_token [token]   # auto-update FYERS_ACCESS_TOKEN in .env
 #   bdts_auth_sync                 # read token from clipboard -> .env -> auth check
@@ -153,6 +156,24 @@ bdts_ingest_watchlist() {
   source "$BDTS_ENV_FILE"
   set +a
   python3 scripts/live_watchlist_ingestion.py "$@"
+}
+
+bdts_watchlist_init() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  python3 scripts/watchlist_db_tool.py --env-file "$BDTS_ENV_FILE" init
+}
+
+bdts_watchlist_add() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  python3 scripts/watchlist_db_tool.py --env-file "$BDTS_ENV_FILE" add "$@"
+}
+
+bdts_watchlist_list() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  python3 scripts/watchlist_db_tool.py --env-file "$BDTS_ENV_FILE" list
 }
 
 _bdts_read_clipboard() {
