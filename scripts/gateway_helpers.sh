@@ -146,7 +146,12 @@ _bdts_read_clipboard() {
 bdts_auth_begin() {
   cd "$BDTS_ROOT"
   source .venv/bin/activate
-  python3 scripts/fyers_token_tool.py --env-file "$BDTS_ENV_FILE" login-url --open-browser
+  local url
+  url="$(python3 scripts/fyers_token_tool.py --env-file "$BDTS_ENV_FILE" login-url)"
+  echo "$url"
+  if command -v open >/dev/null 2>&1; then
+    open -a "Firefox" "$url"
+  fi
 }
 
 bdts_set_fyers_token() {
