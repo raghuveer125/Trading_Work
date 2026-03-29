@@ -21,6 +21,7 @@ BOOTSTRAP_TOPICS: tuple[str, ...] = (
     "market.validated.options",
     "market.nifty50.signals.raw",
     "market.nifty50.signals.validated",
+    "market.nifty50.signals.sized",
     "market.nifty50.signals.audit",
     "market.nifty50.orders.commands",
     "market.nifty50.orders.events",
@@ -47,6 +48,7 @@ PIPELINE_TOPIC_ALIASES: dict[str, tuple[str, ...]] = {
     "validated_options": ("market.validated.options",),
     "signals_raw": ("market.nifty50.signals.raw", "signals.raw"),
     "signals_validated": ("market.nifty50.signals.validated", "signals.validated"),
+    "signals_sized": ("market.nifty50.signals.sized",),
     "signals_audit": ("market.nifty50.signals.audit",),
     "orders_commands": ("market.nifty50.orders.commands", "orders.new"),
     "orders_events": ("market.nifty50.orders.events",),
@@ -74,6 +76,7 @@ LAYER_EVENT_MAP: dict[str, tuple[str, ...]] = {
     "4": ("validated_candles", "validated_options"),
     "5": ("signals_raw",),
     "6": ("signals_validated", "signals_audit"),
+    "7": ("signals_sized",),
     "8": ("risk_breach",),
     "10": ("orders_commands", "orders_events", "positions_events"),
     "12": ("execution_events",),
@@ -330,6 +333,7 @@ def build_pipeline_validation(topic_counts: dict[str, int]) -> dict[str, dict[st
     candles = count_for(topic_counts, "validated_candles")
     signals_raw = count_for(topic_counts, "signals_raw")
     signals_validated = count_for(topic_counts, "signals_validated")
+    signals_sized = count_for(topic_counts, "signals_sized")
     orders_commands = count_for(topic_counts, "orders_commands")
     orders_events = count_for(topic_counts, "orders_events")
     return {
@@ -338,8 +342,8 @@ def build_pipeline_validation(topic_counts: dict[str, int]) -> dict[str, dict[st
         "candles": {"input_count": validated, "output_count": candles, "drop_count": count_for(topic_counts, "rejected_candles")},
         "signals": {"input_count": candles, "output_count": signals_raw, "drop_count": 0},
         "lifecycle": {"input_count": signals_raw, "output_count": signals_validated, "drop_count": 0},
-        "capital": {"input_count": signals_validated, "output_count": signals_validated, "drop_count": 0},
-        "risk": {"input_count": signals_validated, "output_count": orders_commands, "drop_count": count_for(topic_counts, "risk_breach")},
+        "capital": {"input_count": signals_validated, "output_count": signals_sized, "drop_count": 0},
+        "risk": {"input_count": signals_sized, "output_count": orders_commands, "drop_count": count_for(topic_counts, "risk_breach")},
         "oms": {"input_count": orders_commands, "output_count": orders_events, "drop_count": 0},
     }
 
@@ -430,6 +434,7 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     candles_active = bool(background_runners.get("layer4a_candles"))
     strategy_active = bool(background_runners.get("layer5_strategy"))
     lifecycle_active = bool(background_runners.get("layer6_lifecycle"))
+    capital_active = bool(background_runners.get("layer7_capital"))
     status: dict[str, dict[str, str]] = {}
     for layer in range(1, 21):
         status[str(layer)] = {
@@ -466,6 +471,10 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     status["6"] = {
         "state": "ACTIVE" if lifecycle_active else "IMPLEMENTED_ONLY",
         "note": "lifecycle worker consuming raw signals and publishing validated signals" if lifecycle_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["7"] = {
+        "state": "ACTIVE" if capital_active else "IMPLEMENTED_ONLY",
+        "note": "capital worker consuming validated signals and publishing sized signals" if capital_active else "code exists but not started as a dedicated runtime worker",
     }
     status["19"] = {
         "state": "ACTIVE",

@@ -9,6 +9,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from bdts.capital import CapitalAllocator, CapitalPublisher, default_layer7_config
 from bdts.core import ConfigService
 from bdts.kafka import ConfluentKafkaProducer, KafkaTopicMapper
 from bdts.lifecycle import LifecyclePublisher, StrategyLifecycleManager
@@ -451,4 +452,81 @@ def run_lifecycle_worker(
         "processed": processed,
         "decisions_published": decisions_published,
         "validated_published": validated_published,
+    }
+
+
+def run_capital_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    max_messages: int | None = None,
+    producer_factory: Callable[[dict[str, Any]], Any] = ConfluentKafkaProducer,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer7-capital",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = producer_factory({"bootstrap.servers": bootstrap_servers})
+    publisher = CapitalPublisher(producer)
+    allocator = CapitalAllocator(default_layer7_config())
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    decisions_published = 0
+    sized_published = 0
+    consumer.subscribe(["market.nifty50.signals.validated"])
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                continue
+            if msg.error():
+                continue
+            payload = json.loads(msg.value().decode("utf-8"))
+            index = str(payload.get("index", "NIFTY50")).strip() or "NIFTY50"
+            event = {
+                "index": index,
+                "stream": "signal_validated",
+                "collected_at": str(payload.get("timestamp", "")),
+                "payload": payload,
+            }
+            decisions = allocator.process_event(event)
+            if decisions:
+                decisions_published += publisher.publish_many(decisions)
+                sized_published += sum(1 for decision in decisions if decision.decision == "ALLOCATE" and decision.sized_signal)
+            processed += 1
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "worker": "layer7_capital",
+                            "processed": processed,
+                            "decisions_published": decisions_published,
+                            "sized_published": sized_published,
+                        }
+                    )
+                )
+            if max_messages is not None and processed >= max_messages:
+                break
+    finally:
+        consumer.close()
+        flush = getattr(producer, "flush", None)
+        if callable(flush):
+            flush()
+    return {
+        "ok": True,
+        "processed": processed,
+        "decisions_published": decisions_published,
+        "sized_published": sized_published,
     }

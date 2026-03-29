@@ -48,12 +48,13 @@ def test_ensure_bootstrap_topics_creates_missing_topics():
 
 
 def test_layer_status_marks_watchlist_runner_active():
-    result = layer_status({"watchlist_ingestion": True, "layer2_validation": True, "layer4a_candles": True, "layer5_strategy": True, "layer6_lifecycle": True})
+    result = layer_status({"watchlist_ingestion": True, "layer2_validation": True, "layer4a_candles": True, "layer5_strategy": True, "layer6_lifecycle": True, "layer7_capital": True})
     assert result["1"]["state"] == "ACTIVE"
     assert result["2"]["state"] == "ACTIVE"
     assert result["4"]["state"] == "ACTIVE"
     assert result["5"]["state"] == "ACTIVE"
     assert result["6"]["state"] == "ACTIVE"
+    assert result["7"]["state"] == "ACTIVE"
     assert result["20"]["state"] == "ACTIVE"
 
 
@@ -132,6 +133,7 @@ def test_build_validation_report_requires_full_chain_for_pass(monkeypatch):
                     "layer4a_candles": True,
                     "layer5_strategy": True,
                     "layer6_lifecycle": True,
+                    "layer7_capital": True,
                 },
                 run_mode="REPLAY",
             ),
