@@ -15,6 +15,7 @@ from bdts.execution import ExecutionPublisher, ExecutionService, default_layer12
 from bdts.kafka import ConfluentKafkaProducer, KafkaTopicMapper
 from bdts.lifecycle import LifecyclePublisher, StrategyLifecycleManager
 from bdts.oms import OMSPublisher, OrderManagementSystem, default_layer10_config
+from bdts.observability import ObservabilityPublisher, ObservabilityService, default_layer17_config
 from bdts.processors import AutoHealingCandleProcessor, Candle, CandleBuilder, Tick, ema, rsi
 from bdts.reconciliation import ReconciliationPublisher, ReconciliationService, default_layer11_config
 from bdts.risk import RiskEngine, RiskPublisher, default_layer8_config
@@ -963,3 +964,131 @@ def run_support_worker(
         "processed": processed,
         "outputs_published": outputs_published,
     }
+
+
+def run_observability_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    max_messages: int | None = None,
+    producer_factory: Callable[[dict[str, Any]], Any] = ConfluentKafkaProducer,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer17-observability",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = producer_factory({"bootstrap.servers": bootstrap_servers})
+    publisher = ObservabilityPublisher(producer)
+    service = ObservabilityService(default_layer17_config())
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    outputs_published = 0
+    heartbeat_sent = False
+    topic_mapping = {
+        "market.nifty50.ticks": "metric",
+        "market.validated.ticks": "metric",
+        "market.validated.candles": "metric",
+        "market.nifty50.signals.raw": "metric",
+        "market.nifty50.signals.validated": "metric",
+        "market.nifty50.signals.sized": "metric",
+        "market.nifty50.signals.risk_validated": "metric",
+        "market.nifty50.orders.events": "metric",
+        "market.nifty50.execution.events": "metric",
+        "market.nifty50.risk.breach": "metric",
+        "market.nifty50.reconciliation.breach": "dependency",
+    }
+    consumer.subscribe(list(topic_mapping))
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                if not heartbeat_sent:
+                    now_iso = datetime.now(UTC).isoformat()
+                    hb = service.process_event(
+                        {
+                            "stream": "heartbeat",
+                            "payload": {
+                                "timestamp": now_iso,
+                                "service": "bdts_runtime",
+                                "status": "alive",
+                            },
+                        }
+                    )
+                    publisher.publish(hb)
+                    outputs_published += len(hb.metrics_events) + len(hb.health_events) + len(hb.alert_events)
+                    heartbeat_sent = True
+                continue
+            if msg.error():
+                continue
+            payload = json.loads(msg.value().decode("utf-8"))
+            stream = topic_mapping.get(msg.topic(), "metric")
+            now_iso = payload.get("timestamp", datetime.now(UTC).isoformat())
+            if stream == "metric":
+                event_payload = {
+                    "timestamp": now_iso,
+                    "layer": _layer_name_from_topic(msg.topic()),
+                    "latency_ms": 0.0,
+                    "error": msg.topic().endswith(".breach"),
+                    "queue_lag": 0.0,
+                    "count": 1,
+                }
+            else:
+                event_payload = {
+                    "timestamp": now_iso,
+                    "dependency": "reconciliation",
+                    "status": "DOWN" if payload else "HEALTHY",
+                }
+            result = service.process_event({"stream": stream, "payload": event_payload})
+            publisher.publish(result)
+            outputs_published += len(result.metrics_events) + len(result.health_events) + len(result.alert_events)
+            processed += 1
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "worker": "layer17_observability",
+                            "processed": processed,
+                            "outputs_published": outputs_published,
+                        }
+                    )
+                )
+            if max_messages is not None and processed >= max_messages:
+                break
+    finally:
+        consumer.close()
+        flush = getattr(producer, "flush", None)
+        if callable(flush):
+            flush()
+    return {
+        "ok": True,
+        "processed": processed,
+        "outputs_published": outputs_published,
+    }
+
+
+def _layer_name_from_topic(topic: str) -> str:
+    mapping = {
+        "market.nifty50.ticks": "layer1",
+        "market.validated.ticks": "layer2",
+        "market.validated.candles": "layer4",
+        "market.nifty50.signals.raw": "layer5",
+        "market.nifty50.signals.validated": "layer6",
+        "market.nifty50.signals.sized": "layer7",
+        "market.nifty50.signals.risk_validated": "layer8",
+        "market.nifty50.orders.events": "layer10",
+        "market.nifty50.execution.events": "layer12",
+        "market.nifty50.risk.breach": "layer8",
+    }
+    return mapping.get(topic, "runtime")

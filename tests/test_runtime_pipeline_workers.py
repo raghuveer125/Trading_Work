@@ -11,6 +11,7 @@ from bdts.runtime.pipeline_workers import (
     run_capital_worker,
     run_execution_worker,
     run_lifecycle_worker,
+    run_observability_worker,
     run_oms_worker,
     run_reconciliation_worker,
     run_risk_worker,
@@ -568,3 +569,63 @@ def test_run_support_worker_publishes_support_outputs(monkeypatch):
     topics = [record.topic for record in producer.records]
     assert "system.notifications" in topics
     assert "system.audit.logs" in topics
+
+
+def test_run_observability_worker_publishes_metrics_and_health(monkeypatch):
+    messages = [
+        (
+            "market.nifty50.signals.raw",
+            {
+                "timestamp": datetime.now(UTC).isoformat(),
+            },
+        ),
+    ]
+
+    class _FakeMsg:
+        def __init__(self, topic, payload):
+            self._topic = topic
+            self._payload = payload
+
+        def error(self):
+            return None
+
+        def value(self):
+            import json
+            return json.dumps(self._payload).encode("utf-8")
+
+        def topic(self):
+            return self._topic
+
+    class _FakeConsumer:
+        def __init__(self, conf):  # noqa: ARG002
+            self._items = [_FakeMsg(topic, payload) for topic, payload in messages]
+
+        def subscribe(self, topics):  # noqa: ARG002
+            return None
+
+        def poll(self, timeout):  # noqa: ARG002
+            return self._items.pop(0) if self._items else None
+
+        def close(self):
+            return None
+
+    class _Cfg:
+        def get_str(self, key, default=""):
+            if key == "kafka.bootstrap_servers":
+                return "localhost:9092"
+            return default
+
+    producer = InMemoryProducer()
+    monkeypatch.setenv("BDTS_MODE", "paper")
+    monkeypatch.setattr("bdts.runtime.pipeline_workers.ConfigService", type("ConfigService", (), {"load": staticmethod(lambda: _Cfg())}))
+    monkeypatch.setitem(__import__("sys").modules, "confluent_kafka", type("M", (), {"Consumer": _FakeConsumer}))
+    result = run_observability_worker(
+        stop_requested=lambda: False,
+        max_messages=1,
+        emit_output=False,
+        producer_factory=lambda conf: producer,  # type: ignore[arg-type]
+    )
+    assert result["outputs_published"] >= 2
+    topics = [record.topic for record in producer.records]
+    assert "system.observability.metrics" in topics
+    assert "system.observability.health" in topics

@@ -92,8 +92,9 @@ LAYER_EVENT_MAP: dict[str, tuple[str, ...]] = {
     "10": ("orders_commands", "orders_events", "positions_events"),
     "11": ("reconciliation_breach",),
     "12": ("execution_events",),
-    "13": ("notifications", "scheduler_events", "config_events", "audit_logs", "metrics", "health", "alerts"),
+    "13": ("notifications", "scheduler_events", "config_events", "audit_logs"),
     "16": ("compliance_report", "compliance_breach", "compliance_export"),
+    "17": ("metrics", "health", "alerts"),
     "18": ("performance_summary", "performance_degradation"),
     "19": ("security_audit",),
 }
@@ -101,7 +102,8 @@ LAYER_EVENT_MAP: dict[str, tuple[str, ...]] = {
 LAYER_ERROR_TOPICS: dict[str, tuple[str, ...]] = {
     "2": ("rejected_ticks", "rejected_candles", "rejected_options"),
     "8": ("risk_breach",),
-    "13": ("alerts",),
+    "13": (),
+    "17": ("alerts",),
     "16": ("compliance_breach",),
     "19": ("security_audit",),
 }
@@ -260,7 +262,7 @@ def render_validation_summary(report: dict[str, Any]) -> str:
         f"  ticks={pipeline['ticks']['output_count']}, validated={pipeline['validated']['output_count']}, candles={pipeline['candles']['output_count']}, signals={pipeline['signals']['output_count']}, lifecycle={pipeline['lifecycle']['output_count']}, capital={pipeline['capital']['output_count']}, risk={pipeline['risk']['output_count']}, oms={pipeline['oms']['output_count']}",
         f"Errors: total={errors['total_errors']}",
     ]
-    for layer_id in ("1", "2", "4", "5", "6", "7", "8", "10", "11", "12", "13", "16", "18", "19", "20"):
+    for layer_id in ("1", "2", "4", "5", "6", "7", "8", "10", "11", "12", "13", "16", "17", "18", "19", "20"):
         layer = report["layers"].get(layer_id)
         if layer is None:
             continue
@@ -453,6 +455,7 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     reconciliation_active = bool(background_runners.get("layer11_reconciliation"))
     execution_active = bool(background_runners.get("layer12_execution"))
     support_active = bool(background_runners.get("layer13_support"))
+    observability_active = bool(background_runners.get("layer17_observability"))
     status: dict[str, dict[str, str]] = {}
     for layer in range(1, 21):
         status[str(layer)] = {
@@ -513,6 +516,10 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     status["13"] = {
         "state": "ACTIVE" if support_active else "IMPLEMENTED_ONLY",
         "note": "support worker consuming system events and publishing notifications, scheduler, config, and audit outputs" if support_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["17"] = {
+        "state": "ACTIVE" if observability_active else "IMPLEMENTED_ONLY",
+        "note": "observability worker consuming runtime events and publishing metrics, health, and alerts" if observability_active else "code exists but not started as a dedicated runtime worker",
     }
     status["19"] = {
         "state": "ACTIVE",
