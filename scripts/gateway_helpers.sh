@@ -144,7 +144,30 @@ _bdts_read_clipboard() {
 
 _bdts_validate_jwt_like() {
   local token="${1:-}"
-  [[ "$token" == *.*.* ]]
+  [[ "$token" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]]
+}
+
+_bdts_extract_token() {
+  local raw="${1:-}"
+  raw="$(printf '%s' "$raw" | tr -d '\r\n')"
+  raw="${raw#\"}"
+  raw="${raw%\"}"
+  raw="${raw#\'}"
+  raw="${raw%\'}"
+
+  if _bdts_validate_jwt_like "$raw"; then
+    printf '%s' "$raw"
+    return 0
+  fi
+
+  local extracted
+  extracted="$(printf '%s' "$raw" | grep -Eo '[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+' | head -n 1 || true)"
+  if [[ -n "$extracted" ]]; then
+    printf '%s' "$extracted"
+    return 0
+  fi
+
+  return 1
 }
 
 bdts_set_fyers_token() {
@@ -154,12 +177,16 @@ bdts_set_fyers_token() {
   local new_token="${1:-}"
   if [[ -z "$new_token" ]]; then
     if _bdts_read_clipboard >/dev/null 2>&1; then
-      new_token="$(_bdts_read_clipboard | tr -d '\r\n')"
+      new_token="$(_bdts_read_clipboard)"
     fi
   fi
 
+  new_token="$(_bdts_extract_token "$new_token" || true)"
+
   if [[ -z "$new_token" ]]; then
-    echo "No token provided. Pass token as argument or copy it first."
+    echo "No valid Fyers token found in clipboard/input."
+    echo "Copy only the token string, or pass it directly:"
+    echo "  bdts_auth_sync '<token>'"
     return 1
   fi
   if ! _bdts_validate_jwt_like "$new_token"; then
