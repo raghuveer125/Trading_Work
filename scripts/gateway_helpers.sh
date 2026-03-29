@@ -25,6 +25,7 @@
 #   bdts_ingest_watchlist_run  # continuous market-hours runner
 #   bdts_stop_api       # stop running BDTS API on port 8000
 #   bdts_bootstrap_report # runtime bootstrap summary
+#   bdts_validation_report # runtime replay/simulation validation report
 #   bdts_set_fyers_token [token]   # auto-update FYERS_ACCESS_TOKEN in .env
 #   bdts_auth_sync                 # read token from clipboard -> .env -> auth check
 #   bdts_token          # sets BDTS_TOKEN variable
@@ -207,6 +208,15 @@ bdts_bootstrap_report() {
   source "$BDTS_ENV_FILE"
   set +a
   python3 scripts/system_bootstrap.py --env-file "$BDTS_ENV_FILE" --token "${BDTS_TOKEN:-}" report
+}
+
+bdts_validation_report() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  set -a
+  source "$BDTS_ENV_FILE"
+  set +a
+  python3 scripts/system_bootstrap.py --env-file "$BDTS_ENV_FILE" --token "${BDTS_TOKEN:-}" --format both validation-report
 }
 
 bdts_ingest_smoke() {

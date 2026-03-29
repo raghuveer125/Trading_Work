@@ -2,7 +2,13 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from bdts.runtime.bootstrap import ensure_bootstrap_topics, layer_status, required_env_status
+from bdts.runtime.bootstrap import (
+    build_validation_report,
+    ensure_bootstrap_topics,
+    layer_status,
+    required_env_status,
+    render_validation_summary,
+)
 
 
 class _FakeFuture:
@@ -72,3 +78,65 @@ def test_required_env_status_skips_fyers_in_replay(monkeypatch):
     monkeypatch.setenv("BDTS_JWT_SECRET", "JWT")
     result = required_env_status()
     assert all(result.values())
+
+
+def test_build_validation_report_marks_partial_when_only_ticks_flow(monkeypatch):
+    monkeypatch.setattr(
+        "bdts.runtime.bootstrap.build_runtime_report",
+        lambda cfg, token=None, api_url="http://127.0.0.1:8000": {  # noqa: ARG005
+            "runtime_mode": "SAFE_MODE",
+            "run_mode": "REPLAY",
+            "infra": {"api": True},
+            "layers": layer_status({"replay_ingestion": True}, run_mode="REPLAY"),
+        },
+    )
+    report = build_validation_report(
+        _FakeCfg(),
+        token="token",
+        api_url="http://127.0.0.1:8000",
+        topic_counter=lambda cfg: {  # noqa: ARG005
+            "market.nifty50.ticks": 5,
+            "market.validated.ticks": 0,
+            "market.validated.candles": 0,
+            "market.nifty50.signals.raw": 0,
+            "market.nifty50.signals.validated": 0,
+            "market.nifty50.orders.commands": 0,
+            "market.nifty50.orders.events": 0,
+        },
+        error_scanner=lambda cfg: {  # noqa: ARG005
+            "total_errors": 0,
+            "by_layer": {},
+            "by_error_code": {},
+        },
+    )
+    assert report["system_mode"]["run_mode"] in {"LIVE", "REPLAY", "SIMULATION"}
+    assert report["pipeline"]["ticks"]["output_count"] == 5
+    assert report["validation_result"] == "PARTIAL"
+
+
+def test_render_validation_summary_contains_result():
+    summary = render_validation_summary(
+        {
+            "system_mode": {
+                "run_mode": "REPLAY",
+                "runtime_mode": "SAFE_MODE",
+                "replay_duration_seconds": 4.0,
+                "replay_speed": 5.0,
+            },
+            "pipeline": {
+                "ticks": {"output_count": 5},
+                "validated": {"output_count": 0},
+                "candles": {"output_count": 0},
+                "signals": {"output_count": 0},
+                "lifecycle": {"output_count": 0},
+                "capital": {"output_count": 0},
+                "risk": {"output_count": 0},
+                "oms": {"output_count": 0},
+            },
+            "errors": {"total_errors": 0},
+            "validation_result": "PARTIAL",
+            "layers": {"1": {"status": "RUNNING", "events_processed_count": 5, "errors_count": 0}},
+        }
+    )
+    assert "BDTS Validation Report" in summary
+    assert "Result: PARTIAL" in summary
