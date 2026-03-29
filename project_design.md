@@ -436,7 +436,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 7 | Capital Allocation Layer | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Config-driven capital sizing completed: per-strategy/index/total caps, performance + risk-state multipliers, sized signal output to Layer 8, and audit-first publisher contract (172/172 tests passing). |
 | 8 | Risk Engine | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Multi-level pre-trade risk validation completed: signal/strategy/portfolio checks, overlap guards, volatility gating, kill switch, and strict pass/fail topic contracts (179/179 tests passing). |
 | 9 | Paper → Live Graduation Gate | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Per-strategy/variant graduation state machine completed with PAPER/CANDIDATE/LIVE/SUSPENDED states, stability windows, shadow-pass requirement, regression rollback/suspend logic, and lifecycle/audit publishers (184/184 tests passing). |
-| 10 | Order Management System (OMS) | 3 | ⬜ NOT STARTED | — | — | — |
+| 10 | Order Management System (OMS) | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic OMS implemented with intent translation, strict order state machine, idempotency/replay safety, position netting, and order/position event publishers (190/190 tests passing). |
 | 11 | Reconciliation Service | 3 | ⬜ NOT STARTED | — | — | — |
 | 12 | Execution Service | 3 | ⬜ NOT STARTED | — | — | — |
 | 13 | Support Services | 4 | ⬜ NOT STARTED | — | — | Config service belongs here architecturally. |
@@ -1009,6 +1009,47 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 10 Detail — Order Management System (OMS) ✅
+
+**Completed in this slice**
+- [x] Added canonical OMS core engine (`OrderManagementSystem`)
+- [x] Added runtime config manager + validation (`OMSConfigManager`)
+- [x] Added explicit signal -> order intent translation:
+  - [x] quantity from `allocated_capital / price`
+  - [x] config-driven order type (`MARKET` / `LIMIT`)
+- [x] Added strict idempotency + replay safety:
+  - [x] deterministic idempotency key (`strategy + variant + symbol + strike + timestamp`)
+  - [x] duplicate key ignore on replays/retries
+- [x] Added deterministic order state machine:
+  - [x] `NEW -> VALIDATED -> SENT`
+  - [x] `SENT/ACKNOWLEDGED -> PARTIAL_FILLED/FILLED/REJECTED`
+  - [x] `FILLED -> CLOSED`
+  - [x] invalid transitions rejected and audited
+- [x] Added safe retry handling:
+  - [x] retry only on configured states
+  - [x] bounded retry count
+  - [x] no duplicate order creation
+- [x] Added position management:
+  - [x] net quantity aggregation
+  - [x] average price updates
+  - [x] realized PnL updates on reduce/flip
+- [x] Added canonical OMS publisher (`OMSPublisher`) with strict outputs:
+  - [x] `market.<index>.orders.events`
+  - [x] `market.<index>.positions.events`
+  - [x] `market.<index>.orders.audit`
+- [x] Added canonical Layer 10 tests (`tests/test_layer10_oms.py`)
+
+**Tests**
+- [x] Layer 10 tests: 6/6 passing
+- [x] Full regression suite: 190/190 passing after Layer 10 completion
+
+**DONE Criteria** ✅
+- [x] OMS is the single source of truth for order + position state
+- [x] Order creation is idempotent and replay-safe
+- [x] OMS remains broker-agnostic (no execution adapter logic inside)
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1058,6 +1099,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 7 capital sizing uses config-driven caps plus performance/risk multipliers | Keeps position sizing adaptive but bounded, ensuring consistent capital discipline before Layer 8 risk checks. |
 | 2026-03-29 | Layer 8 enforces multi-level pre-trade risk with kill switch and volatility guards | Separates “should trade at all” from sizing, preventing stale/high-risk/overlap trades from reaching execution path. |
 | 2026-03-29 | Layer 9 implemented as per-strategy/variant graduation state machine | Prevents premature live promotion by requiring sustained stability and supports automatic live regression rollback/suspend governance. |
+| 2026-03-29 | Layer 10 OMS enforces idempotent intent translation with strict state transitions | Keeps order/position state deterministic and replay-safe while separating OMS state logic from downstream broker execution adapters. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
