@@ -438,7 +438,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 9 | Paper → Live Graduation Gate | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Per-strategy/variant graduation state machine completed with PAPER/CANDIDATE/LIVE/SUSPENDED states, stability windows, shadow-pass requirement, regression rollback/suspend logic, and lifecycle/audit publishers (184/184 tests passing). |
 | 10 | Order Management System (OMS) | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic OMS implemented with intent translation, strict order state machine, idempotency/replay safety, position netting, and order/position event publishers (190/190 tests passing). |
 | 11 | Reconciliation Service | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Continuous reconciliation completed with truth hierarchy, grace-window checks, idempotent auto-corrections, drift thresholds, and reconciliation audit/breach publishers (195/195 tests passing). |
-| 12 | Execution Service | 3 | ⬜ NOT STARTED | — | — | — |
+| 12 | Execution Service | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Unified paper/live execution service completed with retry-safe adapter dispatch, callback handling, and deterministic execution/broker event publishing back to OMS and reconciliation streams (202/202 tests passing). |
 | 13 | Support Services | 4 | ⬜ NOT STARTED | — | — | Config service belongs here architecturally. |
 | 14 | Disaster Recovery | 4 | ⬜ NOT STARTED | — | — | — |
 | 15 | Security Layer | 4 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Core primitives done early in Foundation F2; layer integration still pending. |
@@ -1085,6 +1085,44 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 12 Detail — Execution Service ✅
+
+**Completed in this slice**
+- [x] Added canonical execution service (`ExecutionService`)
+- [x] Added runtime config manager + validation (`ExecutionConfigManager`)
+- [x] Added unified execution adapter contract (`ExecutionAdapter`) with two implementations:
+  - [x] `PaperExecutionAdapter` (deterministic instant-fill simulation)
+  - [x] `LiveExecutionAdapter` (broker client wrapper, same interface)
+- [x] Added strict execution flow:
+  - [x] consume OMS `SENT` order events only
+  - [x] dispatch via selected adapter (paper/live mode)
+  - [x] emit normalized execution updates (`ACKNOWLEDGED` / `PARTIAL_FILLED` / `FILLED` / `REJECTED`)
+- [x] Added retry handling:
+  - [x] retry on temporary errors only
+  - [x] bounded by config max retries
+  - [x] hard-fail to `REJECTED` when exhausted
+- [x] Added callback handling (`broker_callback`) for async ack/fill/reject updates
+- [x] Added replay safety:
+  - [x] duplicate send-key suppression
+  - [x] terminal-order ignore guard
+- [x] Added canonical publisher (`ExecutionPublisher`) with strict outputs:
+  - [x] `market.<index>.execution.events`
+  - [x] `market.<index>.broker.orders`
+  - [x] `market.<index>.broker.executions`
+  - [x] `market.<index>.execution.audit`
+- [x] Added canonical Layer 12 tests (`tests/test_layer12_execution_service.py`)
+
+**Tests**
+- [x] Layer 12 tests: 7/7 passing
+- [x] Full regression suite: 202/202 passing after Layer 12 completion
+
+**DONE Criteria** ✅
+- [x] Execution adapter boundary is isolated from strategy/risk/OMS logic
+- [x] Retries are safe and idempotent
+- [x] Execution outcomes are deterministically published for OMS/reconciliation consumption
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1136,6 +1174,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 9 implemented as per-strategy/variant graduation state machine | Prevents premature live promotion by requiring sustained stability and supports automatic live regression rollback/suspend governance. |
 | 2026-03-29 | Layer 10 OMS enforces idempotent intent translation with strict state transitions | Keeps order/position state deterministic and replay-safe while separating OMS state logic from downstream broker execution adapters. |
 | 2026-03-29 | Layer 11 reconciliation uses broker-preferred execution/position truth with idempotent sync | Detects and safely corrects state drift while escalating high-risk mismatches (unknown orders, major drifts) without creating correction loops. |
+| 2026-03-29 | Layer 12 executes through a unified paper/live adapter with deterministic callbacks | Preserves a single execution contract across modes and ensures retry/callback behavior is auditable without polluting OMS with broker logic. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
