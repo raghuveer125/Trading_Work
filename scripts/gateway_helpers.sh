@@ -9,29 +9,34 @@
 #   bdts_pause "manual test"
 #   bdts_resume "resume"
 
-set -euo pipefail
-
 BDTS_ROOT="/Users/raghuveersingh.choudhari/Documents/Bhoomi_Daksh_Trading"
 
 bdts_bootstrap() {
-  cd "$BDTS_ROOT"
-  source .venv/bin/activate
-  set -a
-  source .env
-  set +a
-  echo "BDTS bootstrap complete."
+  (
+    set -euo pipefail
+    cd "$BDTS_ROOT"
+    source .venv/bin/activate
+    set -a
+    source .env
+    set +a
+    echo "BDTS bootstrap complete."
+  )
 }
 
 bdts_start() {
-  cd "$BDTS_ROOT"
-  source .venv/bin/activate
-  set -a
-  source .env
-  set +a
-  uvicorn bdts.api.app:create_app --factory --host 127.0.0.1 --port 8000
+  (
+    set -euo pipefail
+    cd "$BDTS_ROOT"
+    source .venv/bin/activate
+    set -a
+    source .env
+    set +a
+    uvicorn bdts.api.app:create_app --factory --host 127.0.0.1 --port 8000
+  )
 }
 
 bdts_token() {
+  set -euo pipefail
   cd "$BDTS_ROOT"
   source .venv/bin/activate
   set -a
@@ -90,4 +95,3 @@ bdts_resume() {
     http://127.0.0.1:8000/api/v1/system/control/resume
   echo
 }
-
