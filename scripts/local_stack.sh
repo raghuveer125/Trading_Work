@@ -4,7 +4,6 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="$ROOT_DIR/docker-compose.local.yml"
 BDTS_ENV_FILE="${BDTS_ENV_FILE:-.env}"
-
 usage() {
   cat <<'EOF'
 Usage: scripts/local_stack.sh <command>
@@ -77,6 +76,7 @@ cmd_up() {
 }
 
 cmd_down() {
+  cmd_stop_api || true
   require_cmd docker
   compose down
 }

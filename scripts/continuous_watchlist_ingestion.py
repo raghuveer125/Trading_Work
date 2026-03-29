@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, time as dt_time
 from pathlib import Path
@@ -52,8 +53,10 @@ def run_continuous_ingestion(
     idle_sleep_seconds: float = 60.0,
     timeout_seconds: float = 10.0,
     max_cycles: int | None = None,
-    now_fn=None,
-    sleep_fn=None,
+    now_fn: Callable[[], datetime] | None = None,
+    sleep_fn: Callable[[float], None] | None = None,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = True,
 ) -> dict[str, object]:
     load_dotenv(override=False)
     os.environ.setdefault("BDTS_MODE", "paper")
@@ -62,6 +65,7 @@ def run_continuous_ingestion(
     window = default_market_window(cfg.timezone)
     now_fn = now_fn or (lambda: datetime.now(ZoneInfo("UTC")))
     sleep_fn = sleep_fn or time.sleep
+    stop_requested = stop_requested or (lambda: False)
 
     cycles = 0
     published_cycles = 0
@@ -69,37 +73,48 @@ def run_continuous_ingestion(
     last_result: dict[str, object] | None = None
 
     while True:
+        if stop_requested():
+            return {
+                "ok": True,
+                "stopped": True,
+                "cycles": cycles,
+                "published_cycles": published_cycles,
+                "idle_cycles": idle_cycles,
+                "last_result": last_result,
+            }
         now = now_fn()
         cycles += 1
         if is_market_open(now, window):
             last_result = run_watchlist_ingestion(limit=limit, timeout_seconds=timeout_seconds)
             published_cycles += 1
-            print(
-                json.dumps(
-                    {
-                        "ok": True,
-                        "mode": "publish",
-                        "timestamp": now.isoformat(),
-                        "published_count": last_result.get("count", 0),
-                    }
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "mode": "publish",
+                            "timestamp": now.isoformat(),
+                            "published_count": last_result.get("count", 0),
+                        }
+                    )
                 )
-            )
             sleep_fn(poll_interval_seconds)
         else:
             idle_cycles += 1
-            print(
-                json.dumps(
-                    {
-                        "ok": True,
-                        "mode": "idle",
-                        "timestamp": now.isoformat(),
-                        "reason": "outside_market_hours",
-                        "timezone": window.timezone,
-                        "market_start": window.start.isoformat(timespec="minutes"),
-                        "market_end": window.end.isoformat(timespec="minutes"),
-                    }
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "mode": "idle",
+                            "timestamp": now.isoformat(),
+                            "reason": "outside_market_hours",
+                            "timezone": window.timezone,
+                            "market_start": window.start.isoformat(timespec="minutes"),
+                            "market_end": window.end.isoformat(timespec="minutes"),
+                        }
+                    )
                 )
-            )
             sleep_fn(idle_sleep_seconds)
 
         if max_cycles is not None and cycles >= max_cycles:

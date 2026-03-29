@@ -70,3 +70,13 @@ def test_run_continuous_ingestion_publishes_during_market_hours(monkeypatch):
     assert result["last_result"] == {"ok": True, "count": 3}
     assert called == [(3, 7.0)]
     assert sleeps == [2.0]
+
+
+def test_run_continuous_ingestion_stops_when_requested():
+    result = runner.run_continuous_ingestion(
+        max_cycles=None,
+        stop_requested=lambda: True,
+        emit_output=False,
+    )
+    assert result["ok"] is True
+    assert result["stopped"] is True
