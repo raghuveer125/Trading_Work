@@ -36,7 +36,7 @@ bdts_start() {
 }
 
 bdts_token() {
-  set -euo pipefail
+  set -eo pipefail
   cd "$BDTS_ROOT"
   source .venv/bin/activate
   set -a
