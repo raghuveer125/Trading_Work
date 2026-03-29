@@ -400,14 +400,22 @@ def determine_validation_result(
     critical_layers = ("1", "19", "20")
     if any(layers[layer]["status"] == "FAILED" for layer in critical_layers if layer in layers):
         return "FAIL"
-    downstream = (
+    core_chain = (
         pipeline["validated"]["output_count"] > 0,
         pipeline["candles"]["output_count"] > 0,
         pipeline["signals"]["output_count"] > 0,
     )
-    if all(downstream):
+    full_chain = (
+        pipeline["lifecycle"]["output_count"] > 0,
+        pipeline["capital"]["output_count"] > 0,
+        pipeline["risk"]["output_count"] > 0,
+        pipeline["oms"]["output_count"] > 0,
+    )
+    if all(core_chain) and all(full_chain):
         return "PASS"
-    return "PARTIAL"
+    if any(core_chain):
+        return "PARTIAL"
+    return "FAIL"
 
 
 def count_for(topic_counts: dict[str, int], alias: str) -> int:
@@ -420,6 +428,7 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     simulation_active = bool(background_runners.get("simulation_ingestion"))
     validation_active = bool(background_runners.get("layer2_validation"))
     candles_active = bool(background_runners.get("layer4a_candles"))
+    strategy_active = bool(background_runners.get("layer5_strategy"))
     status: dict[str, dict[str, str]] = {}
     for layer in range(1, 21):
         status[str(layer)] = {
@@ -448,6 +457,10 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     status["4"] = {
         "state": "ACTIVE" if candles_active else "IMPLEMENTED_ONLY",
         "note": "1m candle worker consuming validated ticks" if candles_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["5"] = {
+        "state": "ACTIVE" if strategy_active else "IMPLEMENTED_ONLY",
+        "note": "strategy worker consuming candles and publishing raw signals" if strategy_active else "code exists but not started as a dedicated runtime worker",
     }
     status["19"] = {
         "state": "ACTIVE",

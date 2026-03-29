@@ -10,7 +10,7 @@ from scripts.continuous_watchlist_ingestion import run_continuous_ingestion
 from scripts.replay_ingestion import run_replay_ingestion
 
 from bdts.runtime.mode import current_run_mode
-from bdts.runtime.pipeline_workers import run_candle_worker, run_validation_worker
+from bdts.runtime.pipeline_workers import run_candle_worker, run_strategy_worker, run_validation_worker
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                     emit_output=False,
                 ),
             ),
+            BackgroundRunnerSpec(
+                name="layer5_strategy",
+                target=lambda stop_requested: run_strategy_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
         )
     if run_mode == "SIMULATION":
         return (
@@ -74,6 +81,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                     emit_output=False,
                 ),
             ),
+            BackgroundRunnerSpec(
+                name="layer5_strategy",
+                target=lambda stop_requested: run_strategy_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
         )
     return (
         BackgroundRunnerSpec(
@@ -93,6 +107,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
         BackgroundRunnerSpec(
             name="layer4a_candles",
             target=lambda stop_requested: run_candle_worker(
+                stop_requested=stop_requested,
+                emit_output=False,
+            ),
+        ),
+        BackgroundRunnerSpec(
+            name="layer5_strategy",
+            target=lambda stop_requested: run_strategy_worker(
                 stop_requested=stop_requested,
                 emit_output=False,
             ),

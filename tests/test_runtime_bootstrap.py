@@ -48,10 +48,11 @@ def test_ensure_bootstrap_topics_creates_missing_topics():
 
 
 def test_layer_status_marks_watchlist_runner_active():
-    result = layer_status({"watchlist_ingestion": True, "layer2_validation": True, "layer4a_candles": True})
+    result = layer_status({"watchlist_ingestion": True, "layer2_validation": True, "layer4a_candles": True, "layer5_strategy": True})
     assert result["1"]["state"] == "ACTIVE"
     assert result["2"]["state"] == "ACTIVE"
     assert result["4"]["state"] == "ACTIVE"
+    assert result["5"]["state"] == "ACTIVE"
     assert result["20"]["state"] == "ACTIVE"
 
 
@@ -82,7 +83,7 @@ def test_required_env_status_skips_fyers_in_replay(monkeypatch):
     assert all(result.values())
 
 
-def test_build_validation_report_marks_partial_when_only_ticks_flow(monkeypatch):
+def test_build_validation_report_marks_fail_when_only_ticks_flow(monkeypatch):
     monkeypatch.setattr(
         "bdts.runtime.bootstrap.build_runtime_report",
         lambda cfg, token=None, api_url="http://127.0.0.1:8000": {  # noqa: ARG005
@@ -113,6 +114,43 @@ def test_build_validation_report_marks_partial_when_only_ticks_flow(monkeypatch)
     )
     assert report["system_mode"]["run_mode"] in {"LIVE", "REPLAY", "SIMULATION"}
     assert report["pipeline"]["ticks"]["output_count"] == 5
+    assert report["validation_result"] == "FAIL"
+
+
+def test_build_validation_report_requires_full_chain_for_pass(monkeypatch):
+    monkeypatch.setattr(
+        "bdts.runtime.bootstrap.build_runtime_report",
+        lambda cfg, token=None, api_url="http://127.0.0.1:8000": {  # noqa: ARG005
+            "runtime_mode": "SAFE_MODE",
+            "run_mode": "REPLAY",
+            "infra": {"api": True},
+            "layers": layer_status(
+                {
+                    "replay_ingestion": True,
+                    "layer2_validation": True,
+                    "layer4a_candles": True,
+                    "layer5_strategy": True,
+                },
+                run_mode="REPLAY",
+            ),
+        },
+    )
+    report = build_validation_report(
+        _FakeCfg(),
+        token="token",
+        api_url="http://127.0.0.1:8000",
+        topic_counter=lambda cfg: {  # noqa: ARG005
+            "market.nifty50.ticks": 5,
+            "market.validated.ticks": 5,
+            "market.validated.candles": 4,
+            "market.nifty50.signals.raw": 2,
+        },
+        error_scanner=lambda cfg: {  # noqa: ARG005
+            "total_errors": 0,
+            "by_layer": {},
+            "by_error_code": {},
+        },
+    )
     assert report["validation_result"] == "PARTIAL"
 
 

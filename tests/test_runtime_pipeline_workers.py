@@ -3,7 +3,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from bdts.kafka import InMemoryProducer
-from bdts.runtime.pipeline_workers import CandleRuntimeProcessor, TickValidationRuntime, normalize_tick_payload
+from bdts.runtime.pipeline_workers import (
+    CandleRuntimeProcessor,
+    StrategyRuntimeAdapter,
+    TickValidationRuntime,
+    normalize_tick_payload,
+)
 
 
 def test_normalize_tick_payload_accepts_iso_timestamp():
@@ -83,3 +88,23 @@ def test_candle_runtime_processor_flushes_idle_bucket():
     assert len(candles) == 1
     assert candles[0]["interval"] == "1m"
     assert candles[0]["close"] == 22502.0
+
+
+def test_strategy_runtime_adapter_emits_signal_from_candle():
+    adapter = StrategyRuntimeAdapter()
+    signals = adapter.process_candle(
+        {
+            "timestamp": int(datetime(2026, 3, 29, 9, 16, 0, tzinfo=UTC).timestamp() * 1000),
+            "symbol": "NSE:NIFTY50-INDEX",
+            "index": "NIFTY50",
+            "interval": "1m",
+            "open": 22500.0,
+            "high": 22510.0,
+            "low": 22495.0,
+            "close": 22508.0,
+            "volume": 100,
+            "source": "REPLAY",
+        }
+    )
+    assert len(signals) >= 1
+    assert signals[0].signal_type in {"BUY", "SELL"}
