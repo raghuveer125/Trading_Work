@@ -7,6 +7,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from scripts.continuous_watchlist_ingestion import run_continuous_ingestion
+from scripts.replay_ingestion import run_replay_ingestion
+
+from bdts.runtime.mode import current_run_mode
 
 
 @dataclass(frozen=True)
@@ -18,10 +21,34 @@ class BackgroundRunnerSpec:
 
 def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
     auto_runner_enabled = os.environ.get("BDTS_AUTO_START_INGESTION", "1").strip().lower() not in {"0", "false", "no"}
+    if not auto_runner_enabled:
+        return ()
+    run_mode = current_run_mode()
+    if run_mode == "REPLAY":
+        return (
+            BackgroundRunnerSpec(
+                name="replay_ingestion",
+                target=lambda stop_requested: run_replay_ingestion(
+                    run_mode="REPLAY",
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
+        )
+    if run_mode == "SIMULATION":
+        return (
+            BackgroundRunnerSpec(
+                name="simulation_ingestion",
+                target=lambda stop_requested: run_replay_ingestion(
+                    run_mode="SIMULATION",
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
+        )
     return (
         BackgroundRunnerSpec(
             name="watchlist_ingestion",
-            enabled=auto_runner_enabled,
             target=lambda stop_requested: run_continuous_ingestion(
                 stop_requested=stop_requested,
                 emit_output=False,

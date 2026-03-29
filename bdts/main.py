@@ -24,7 +24,7 @@ def build_runtime(mode: str | None = None) -> tuple[Any, dict[str, Any]]:
     load_dotenv(override=False)
 
     cfg = ConfigService.load(mode)
-    # Startup guard: required secrets must be present.
+    # Startup guard: required secrets must be present for the selected run mode.
     _ = SecretsManager()
 
     app = create_app()

@@ -47,11 +47,28 @@ def test_layer_status_marks_watchlist_runner_active():
     assert result["20"]["state"] == "ACTIVE"
 
 
+def test_layer_status_marks_replay_runner_active():
+    result = layer_status({"replay_ingestion": True}, run_mode="REPLAY")
+    assert result["1"]["state"] == "ACTIVE"
+    assert "replay" in result["1"]["note"]
+
+
 def test_required_env_status_accepts_app_id_alias(monkeypatch):
+    monkeypatch.delenv("RUN_MODE", raising=False)
     monkeypatch.setenv("FYERS_APP_ID", "APP")
     monkeypatch.setenv("FYERS_SECRET_KEY", "SECRET")
     monkeypatch.setenv("FYERS_ACCESS_TOKEN", "TOKEN")
     monkeypatch.setenv("BDTS_JWT_SECRET", "JWT")
     result = required_env_status()
     assert result["FYERS_CLIENT_ID"] is True
+    assert all(result.values())
+
+
+def test_required_env_status_skips_fyers_in_replay(monkeypatch):
+    monkeypatch.setenv("RUN_MODE", "REPLAY")
+    monkeypatch.delenv("FYERS_APP_ID", raising=False)
+    monkeypatch.delenv("FYERS_SECRET_KEY", raising=False)
+    monkeypatch.delenv("FYERS_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("BDTS_JWT_SECRET", "JWT")
+    result = required_env_status()
     assert all(result.values())

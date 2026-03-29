@@ -10,6 +10,7 @@ from confluent_kafka.admin import AdminClient, NewTopic
 
 from bdts.core import ConfigService
 from bdts.db import WatchlistConfig, sync_list_active_symbols
+from bdts.runtime.mode import current_run_mode
 
 BOOTSTRAP_TOPICS: tuple[str, ...] = (
     "market.nifty50.ticks",
@@ -45,10 +46,11 @@ class BootstrapConfig:
 
 
 def required_env_status() -> dict[str, bool]:
+    run_mode = current_run_mode()
     return {
-        "FYERS_CLIENT_ID": bool(os.environ.get("FYERS_CLIENT_ID") or os.environ.get("FYERS_APP_ID")),
-        "FYERS_SECRET_KEY": bool(os.environ.get("FYERS_SECRET_KEY")),
-        "FYERS_ACCESS_TOKEN": bool(os.environ.get("FYERS_ACCESS_TOKEN")),
+        "FYERS_CLIENT_ID": run_mode != "LIVE" or bool(os.environ.get("FYERS_CLIENT_ID") or os.environ.get("FYERS_APP_ID")),
+        "FYERS_SECRET_KEY": run_mode != "LIVE" or bool(os.environ.get("FYERS_SECRET_KEY")),
+        "FYERS_ACCESS_TOKEN": run_mode != "LIVE" or bool(os.environ.get("FYERS_ACCESS_TOKEN")),
         "BDTS_JWT_SECRET": bool(os.environ.get("BDTS_JWT_SECRET")),
         "KAFKA_BOOTSTRAP": True,
     }
@@ -94,6 +96,7 @@ def ensure_bootstrap_topics(cfg: ConfigService, admin_factory=AdminClient) -> di
 
 
 def build_runtime_report(cfg: ConfigService, token: str | None = None, api_url: str = "http://127.0.0.1:8000") -> dict[str, Any]:
+    run_mode = current_run_mode(cfg)
     health = _get_json(f"{api_url}/health")
     auth_health = _get_json(f"{api_url}/health/auth")
     status = _get_json(
@@ -122,6 +125,7 @@ def build_runtime_report(cfg: ConfigService, token: str | None = None, api_url: 
     return {
         "ok": True,
         "runtime_mode": "SAFE_MODE",
+        "run_mode": run_mode,
         "config": {
             "required_env": required_env_status(),
             "valid": all(required_env_status().values()),
@@ -136,25 +140,38 @@ def build_runtime_report(cfg: ConfigService, token: str | None = None, api_url: 
         "data": {
             "watchlist_count": watchlist_count,
         },
-        "layers": layer_status(background_runners=background_runners),
+        "layers": layer_status(background_runners=background_runners, run_mode=run_mode),
     }
 
 
-def layer_status(background_runners: dict[str, Any]) -> dict[str, dict[str, str]]:
+def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> dict[str, dict[str, str]]:
     watchlist_active = bool(background_runners.get("watchlist_ingestion"))
+    replay_active = bool(background_runners.get("replay_ingestion"))
+    simulation_active = bool(background_runners.get("simulation_ingestion"))
     status: dict[str, dict[str, str]] = {}
     for layer in range(1, 21):
         status[str(layer)] = {
             "state": "IMPLEMENTED_ONLY",
             "note": "code exists but not started as a dedicated runtime worker",
         }
-    status["1"] = {
-        "state": "ACTIVE" if watchlist_active else "PARTIAL",
-        "note": "FYERS live watchlist ingestion runner" if watchlist_active else "startup path present but not confirmed active",
-    }
+    if run_mode == "REPLAY":
+        status["1"] = {
+            "state": "ACTIVE" if replay_active else "PARTIAL",
+            "note": "deterministic historical replay runner" if replay_active else "replay startup path present but not confirmed active",
+        }
+    elif run_mode == "SIMULATION":
+        status["1"] = {
+            "state": "ACTIVE" if simulation_active else "PARTIAL",
+            "note": "deterministic synthetic tick generator" if simulation_active else "simulation startup path present but not confirmed active",
+        }
+    else:
+        status["1"] = {
+            "state": "ACTIVE" if watchlist_active else "PARTIAL",
+            "note": "FYERS live watchlist ingestion runner" if watchlist_active else "startup path present but not confirmed active",
+        }
     status["19"] = {
         "state": "ACTIVE",
-        "note": "local token-mode FYERS auth health available",
+        "note": "local token-mode FYERS auth health available" if run_mode == "LIVE" else f"auth health bypass active for {run_mode.lower()} mode",
     }
     status["20"] = {
         "state": "ACTIVE",

@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, 
 from pydantic import BaseModel
 
 from bdts.auth import FyersAuthService
-from bdts.runtime import BackgroundRunnerManager, default_runner_specs
+from bdts.runtime.runners import BackgroundRunnerManager, default_runner_specs
 from bdts.security import SecurityLayer
 
 

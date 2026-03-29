@@ -12,6 +12,8 @@ try:  # pragma: no cover - optional runtime dep path
 except Exception:  # pragma: no cover
     pytz = None
 
+from bdts.runtime.mode import normalize_run_mode
+
 
 def _parse_ts(value: str | datetime) -> datetime:
     if isinstance(value, datetime):
@@ -239,6 +241,18 @@ class FyersAuthService:
 
     def health(self, now: datetime | None = None) -> dict[str, Any]:
         now_ts = now or datetime.now(timezone.utc)
+        run_mode = normalize_run_mode(__import__("os").environ.get("RUN_MODE"))
+        if run_mode != "LIVE":
+            return {
+                "timestamp": now_ts.isoformat(),
+                "service": "fyers_auth",
+                "status": "healthy",
+                "reason": f"BYPASSED_{run_mode}",
+                "expires_at": "",
+                "has_access_token": False,
+                "config_version": self._cfg_mgr.parsed.config_version,
+                "endpoint": "/health/auth",
+            }
         token_data = self._store.read() or {}
         access_token = str(token_data.get("access_token", "")).strip()
         expires_at_raw = token_data.get("expires_at")

@@ -171,6 +171,7 @@ class TestSecretsManager:
         assert secrets.require("FYERS_APP_ID") == "test_app_id"
 
     def test_raises_if_required_secret_missing(self, monkeypatch):
+        monkeypatch.delenv("RUN_MODE", raising=False)
         _set_required_secrets(monkeypatch)
         monkeypatch.delenv("FYERS_APP_ID", raising=False)
         with pytest.raises(SecretNotFoundError) as exc_info:
@@ -222,6 +223,15 @@ class TestSecretsManager:
         r = repr(secrets)
         assert "test_app_id" not in r
         assert "set" in r
+
+    def test_replay_mode_only_requires_jwt_secret(self, monkeypatch):
+        monkeypatch.setenv("RUN_MODE", "REPLAY")
+        monkeypatch.setenv("BDTS_JWT_SECRET", "test_jwt_secret_at_least_32_chars_long!")
+        monkeypatch.delenv("FYERS_APP_ID", raising=False)
+        monkeypatch.delenv("FYERS_SECRET_KEY", raising=False)
+        monkeypatch.delenv("FYERS_REDIRECT_URI", raising=False)
+        secrets = SecretsManager()
+        assert secrets.require("BDTS_JWT_SECRET").startswith("test_")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

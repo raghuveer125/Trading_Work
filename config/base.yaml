@@ -9,6 +9,22 @@ system:
   version: "1.0.0"
   timezone: "Asia/Kolkata"
 
+runtime:
+  run_mode: "LIVE"
+  replay:
+    source_file: "data/replay/nifty50_ticks.jsonl"
+    speed_multiplier: 1.0
+    step_mode: false
+    synthetic:
+      seed: 42
+      symbol: "NSE:NIFTY50-INDEX"
+      index: "NIFTY50"
+      source: "SIMULATION"
+      start_price: 22500.0
+      start_volume: 1000
+      tick_count: 120
+      interval_seconds: 1
+
 trading:
   mode: null  # REQUIRED — must be overridden by paper.yaml or live.yaml
   indices:

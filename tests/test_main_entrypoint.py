@@ -39,3 +39,15 @@ def test_main_calls_uvicorn_run(monkeypatch):
     assert isinstance(captured["app"], FastAPI)
     assert captured["kwargs"]["host"] == "0.0.0.0"
     assert captured["kwargs"]["port"] == 8000
+
+
+def test_build_runtime_allows_replay_without_fyers_secrets(monkeypatch):
+    monkeypatch.setenv("BDTS_MODE", "paper")
+    monkeypatch.setenv("RUN_MODE", "REPLAY")
+    monkeypatch.setenv("BDTS_JWT_SECRET", "test_jwt_secret_that_is_long_enough_32c")
+    monkeypatch.delenv("FYERS_APP_ID", raising=False)
+    monkeypatch.delenv("FYERS_SECRET_KEY", raising=False)
+    monkeypatch.delenv("FYERS_REDIRECT_URI", raising=False)
+    app, cfg = build_runtime()
+    assert isinstance(app, FastAPI)
+    assert cfg["port"] == 8000

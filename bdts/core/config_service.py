@@ -216,22 +216,27 @@ class SecretsManager:
         DB_PASSWORD           Database password (if not using trust auth)
     """
 
-    # These must always be present for the system to start
-    _REQUIRED: List[str] = [
-        "FYERS_APP_ID",
-        "FYERS_SECRET_KEY",
-        "FYERS_REDIRECT_URI",
-        "BDTS_JWT_SECRET",
-    ]
-
     def __init__(self) -> None:
         # Eagerly validate all required secrets at startup
         self._validate_required()
 
     def _validate_required(self) -> None:
-        for key in self._REQUIRED:
+        for key in self.required_keys():
             if not os.environ.get(key, "").strip():
                 raise SecretNotFoundError(key)
+
+    @classmethod
+    def required_keys(cls) -> List[str]:
+        run_mode = os.environ.get("RUN_MODE", "LIVE").strip().upper() or "LIVE"
+        required = ["BDTS_JWT_SECRET"]
+        if run_mode == "LIVE":
+            required = [
+                "FYERS_APP_ID",
+                "FYERS_SECRET_KEY",
+                "FYERS_REDIRECT_URI",
+                *required,
+            ]
+        return required
 
     def require(self, key: str) -> str:
         """
@@ -266,7 +271,7 @@ class SecretsManager:
 
     def __repr__(self) -> str:
         status = []
-        for key in self._REQUIRED:
+        for key in self.required_keys():
             val = os.environ.get(key, "")
             status.append(f"{key}={'set' if val else 'MISSING'}")
         return f"SecretsManager({', '.join(status)})"

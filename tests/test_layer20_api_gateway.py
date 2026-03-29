@@ -106,6 +106,7 @@ def _make_unsigned_jwt(expiry: datetime) -> str:
 
 
 def test_default_auth_health_uses_env_fyers_token(monkeypatch):
+    monkeypatch.delenv("RUN_MODE", raising=False)
     token = _make_unsigned_jwt(datetime.now(timezone.utc) + timedelta(minutes=15))
     monkeypatch.setenv("FYERS_ACCESS_TOKEN", token)
     app = create_app()
@@ -115,6 +116,18 @@ def test_default_auth_health_uses_env_fyers_token(monkeypatch):
     body = res.json()
     assert body["status"] == "healthy"
     assert body["has_access_token"] is True
+
+
+def test_default_auth_health_is_bypassed_in_replay(monkeypatch):
+    monkeypatch.setenv("RUN_MODE", "REPLAY")
+    monkeypatch.delenv("FYERS_ACCESS_TOKEN", raising=False)
+    app = create_app()
+    client = TestClient(app)
+    res = client.get("/health/auth")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "healthy"
+    assert body["reason"] == "BYPASSED_REPLAY"
 
 
 def test_system_status_requires_jwt():
