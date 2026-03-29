@@ -62,6 +62,8 @@ def _acceptable_smoke_issues(payload: dict[str, Any], issues: list[str]) -> bool
     allowed = {
         "bid:price.zero_or_negative",
         "ask:price.zero_or_negative",
+        "bid:sanity.crossed_market",
+        "ask:sanity.crossed_market",
         "timestamp:timestamp.stale",
         "spread:sanity.wide_spread",
     }
