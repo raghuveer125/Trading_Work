@@ -100,6 +100,9 @@ kafka:
     market_rejected_ticks: "market.rejected.ticks"
     market_rejected_candles: "market.rejected.candles"
     market_rejected_options: "market.rejected.options"
+    system_compliance_daily_report: "system.compliance.daily_report"
+    system_compliance_breach: "system.compliance.breach"
+    system_compliance_audit_export: "system.compliance.audit_export"
 
 redis:
   host: "localhost"

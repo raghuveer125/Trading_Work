@@ -442,7 +442,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 13 | Support Services | 4 | ✅ DONE | 2026-03-29 | 2026-03-29 | Event-driven support services completed: severity-aware notifications, IST scheduler, safe runtime config reload, immutable append-only audit, and system.* topic publishers (207/207 tests passing). |
 | 14 | Disaster Recovery | 4 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic recovery service completed with checkpoint persistence, replay dedupe, emergency stop/resume controls, startup recovery summaries, and recovery event/audit publishers (212/212 tests passing). |
 | 15 | Security Layer | 4 | ✅ DONE | 2026-03-28 | 2026-03-29 | Layer 15 integration completed: trust-boundary auth gates, RBAC/action authorization, service auth checks, security audit publisher, and config-reloadable policy enforcement (217/217 tests passing). |
-| 16 | Compliance / Reporting | 5 | ⬜ NOT STARTED | — | — | — |
+| 16 | Compliance / Reporting | 5 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic compliance/reporting implemented: daily reports, immutable audit exports, config-driven breach detection, and compliance publisher contracts (235/235 tests passing). |
 | 17 | Observability | 5 | ⬜ NOT STARTED | — | — | — |
 | 18 | Model / Strategy Performance Tracker | 5 | ⬜ NOT STARTED | — | — | — |
 | 19 | Auth Layer (Fyers) | 5 | ⬜ NOT STARTED | — | — | — |
@@ -1260,6 +1260,43 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 16 Detail — Compliance / Reporting ✅
+
+**Completed in this slice**
+- [x] Added canonical Layer 16 compliance service (`ComplianceService`)
+- [x] Added runtime config manager + validation (`ComplianceConfigManager`)
+- [x] Added deterministic daily report generation:
+  - [x] per-day totals (trades, wins/losses, realized/unrealized PnL)
+  - [x] risk summary (kill-switch counts + breach reason counts)
+  - [x] operations summary (manual interventions + reconciliation high unresolved count)
+  - [x] fixed session metadata (`start/end`) + timezone (`Asia/Kolkata`)
+- [x] Added immutable-style audit export behavior:
+  - [x] idempotent event ingestion (event-id dedupe)
+  - [x] append-only audit records per day
+  - [x] deterministic day finalization (`finalize_day`) with stable report/export snapshot
+- [x] Added config-driven breach detection rules:
+  - [x] execution outside trading window
+  - [x] execution without risk-approved correlation id
+  - [x] reconciliation high unresolved
+  - [x] missing mandatory audit fields
+  - [x] risk/exposure override detection
+- [x] Added canonical Layer 16 publisher (`CompliancePublisher`) with strict outputs:
+  - [x] `system.compliance.daily_report`
+  - [x] `system.compliance.breach`
+  - [x] `system.compliance.audit_export`
+- [x] Added canonical Layer 16 tests (`tests/test_layer16_compliance_reporting.py`)
+
+**Tests**
+- [x] Layer 16 tests: 6/6 passing
+- [x] Full regression suite: 235/235 passing after Layer 16 completion
+
+**DONE Criteria** ✅
+- [x] Compliance outputs are deterministic and idempotent
+- [x] Breach logic is config-driven and auditable
+- [x] Reports/exports are read-process-report only (no strategy/risk/execution mutation)
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1317,6 +1354,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 15 integrated as trust-boundary security orchestration with RBAC and audit events | Enforces consistent authN/authZ across external/internal boundaries while keeping checks deterministic, reloadable, and traceable via `system.security.audit`. |
 | 2026-03-29 | Layer 1 completed with self-healing Fyers ingestion (auth refresh, retry/backoff, normalized tick + heartbeat publish) | Closes live-connectivity gaps while keeping ingestion autonomous and resilient to transient network/auth failures before Layer 2 validation and Layer 3 transport. |
 | 2026-03-29 | Layer 2 completed with strict schema contracts and per-type dead-letter routing | Prevents silent data-shape drift by enforcing deterministic validation and standardized reject events before downstream feature/signal layers consume data. |
+| 2026-03-29 | Layer 16 implemented as deterministic compliance/reporting with immutable daily finalization | Ensures regulator/review-ready auditability by separating read/process/report controls from trading logic and enforcing repeatable breach/report outcomes. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
