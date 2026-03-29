@@ -17,6 +17,7 @@ from bdts.runtime.pipeline_workers import (
     run_lifecycle_worker,
     run_observability_worker,
     run_oms_worker,
+    run_performance_worker,
     run_reconciliation_worker,
     run_risk_worker,
     run_strategy_worker,
@@ -124,6 +125,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                     emit_output=False,
                 ),
             ),
+            BackgroundRunnerSpec(
+                name="layer18_performance",
+                target=lambda stop_requested: run_performance_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
         )
     if run_mode == "SIMULATION":
         return (
@@ -212,6 +220,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                     emit_output=False,
                 ),
             ),
+            BackgroundRunnerSpec(
+                name="layer18_performance",
+                target=lambda stop_requested: run_performance_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
         )
     return (
         BackgroundRunnerSpec(
@@ -294,6 +309,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
         BackgroundRunnerSpec(
             name="layer17_observability",
             target=lambda stop_requested: run_observability_worker(
+                stop_requested=stop_requested,
+                emit_output=False,
+            ),
+        ),
+        BackgroundRunnerSpec(
+            name="layer18_performance",
+            target=lambda stop_requested: run_performance_worker(
                 stop_requested=stop_requested,
                 emit_output=False,
             ),

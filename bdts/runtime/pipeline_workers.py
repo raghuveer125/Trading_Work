@@ -16,6 +16,7 @@ from bdts.kafka import ConfluentKafkaProducer, KafkaTopicMapper
 from bdts.lifecycle import LifecyclePublisher, StrategyLifecycleManager
 from bdts.oms import OMSPublisher, OrderManagementSystem, default_layer10_config
 from bdts.observability import ObservabilityPublisher, ObservabilityService, default_layer17_config
+from bdts.performance import PerformancePublisher, PerformanceTrackerService
 from bdts.processors import AutoHealingCandleProcessor, Candle, CandleBuilder, Tick, ema, rsi
 from bdts.reconciliation import ReconciliationPublisher, ReconciliationService, default_layer11_config
 from bdts.risk import RiskEngine, RiskPublisher, default_layer8_config
@@ -1075,6 +1076,105 @@ def run_observability_worker(
         "ok": True,
         "processed": processed,
         "outputs_published": outputs_published,
+    }
+
+
+def run_performance_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    max_messages: int | None = None,
+    producer_factory: Callable[[dict[str, Any]], Any] = ConfluentKafkaProducer,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer18-performance",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = producer_factory({"bootstrap.servers": bootstrap_servers})
+    publisher = PerformancePublisher(producer)
+    service = PerformanceTrackerService()
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    summaries_published = 0
+    alerts_published = 0
+    consumer.subscribe(["market.nifty50.execution.events"])
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                continue
+            if msg.error():
+                continue
+            payload = json.loads(msg.value().decode("utf-8"))
+            state = str(payload.get("state", "")).upper()
+            if state not in {"FILLED", "PARTIAL_FILLED"}:
+                processed += 1
+                if max_messages is not None and processed >= max_messages:
+                    break
+                continue
+            fill_qty = int(payload.get("fill_qty", 0) or 0)
+            quantity = max(int(payload.get("quantity", 0) or 0), 1)
+            fill_rate = min(1.0, max(0.0, fill_qty / quantity if fill_qty > 0 else 1.0))
+            fill_price = float(payload.get("fill_price", payload.get("price", 0.0)) or 0.0)
+            order_price = float(payload.get("price", fill_price) or fill_price or 0.0)
+            slippage = abs(fill_price - order_price) / order_price if order_price > 0 else 0.0
+            result = service.process_event(
+                {
+                    "stream": "trade_result",
+                    "payload": {
+                        "timestamp": payload.get("timestamp", datetime.now(UTC).isoformat()),
+                        "strategy_name": payload.get("strategy_name", ""),
+                        "variant_id": payload.get("variant_id", "v1"),
+                        "realized_pnl": 0.0,
+                        "slippage": slippage,
+                        "fill_rate": fill_rate,
+                        "trade_closed": state == "FILLED",
+                    },
+                }
+            )
+            summary = result.get("summary")
+            alerts = list(result.get("alerts", []) or [])
+            if summary:
+                publisher.publish_summary(summary)
+                summaries_published += 1
+            if alerts:
+                alerts_published += publisher.publish_alerts(alerts)
+            processed += 1
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "worker": "layer18_performance",
+                            "processed": processed,
+                            "summaries_published": summaries_published,
+                            "alerts_published": alerts_published,
+                        }
+                    )
+                )
+            if max_messages is not None and processed >= max_messages:
+                break
+    finally:
+        consumer.close()
+        flush = getattr(producer, "flush", None)
+        if callable(flush):
+            flush()
+    return {
+        "ok": True,
+        "processed": processed,
+        "summaries_published": summaries_published,
+        "alerts_published": alerts_published,
     }
 
 

@@ -456,6 +456,7 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     execution_active = bool(background_runners.get("layer12_execution"))
     support_active = bool(background_runners.get("layer13_support"))
     observability_active = bool(background_runners.get("layer17_observability"))
+    performance_active = bool(background_runners.get("layer18_performance"))
     status: dict[str, dict[str, str]] = {}
     for layer in range(1, 21):
         status[str(layer)] = {
@@ -520,6 +521,10 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     status["17"] = {
         "state": "ACTIVE" if observability_active else "IMPLEMENTED_ONLY",
         "note": "observability worker consuming runtime events and publishing metrics, health, and alerts" if observability_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["18"] = {
+        "state": "ACTIVE" if performance_active else "IMPLEMENTED_ONLY",
+        "note": "performance worker consuming execution events and publishing summaries and degradation alerts" if performance_active else "code exists but not started as a dedicated runtime worker",
     }
     status["19"] = {
         "state": "ACTIVE",
