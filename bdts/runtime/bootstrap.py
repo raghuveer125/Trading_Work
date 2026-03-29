@@ -455,6 +455,7 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     reconciliation_active = bool(background_runners.get("layer11_reconciliation"))
     execution_active = bool(background_runners.get("layer12_execution"))
     support_active = bool(background_runners.get("layer13_support"))
+    compliance_active = bool(background_runners.get("layer16_compliance"))
     observability_active = bool(background_runners.get("layer17_observability"))
     performance_active = bool(background_runners.get("layer18_performance"))
     status: dict[str, dict[str, str]] = {}
@@ -517,6 +518,10 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     status["13"] = {
         "state": "ACTIVE" if support_active else "IMPLEMENTED_ONLY",
         "note": "support worker consuming system events and publishing notifications, scheduler, config, and audit outputs" if support_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["16"] = {
+        "state": "ACTIVE" if compliance_active else "IMPLEMENTED_ONLY",
+        "note": "compliance worker consuming runtime audit streams and publishing reports, breaches, and exports" if compliance_active else "code exists but not started as a dedicated runtime worker",
     }
     status["17"] = {
         "state": "ACTIVE" if observability_active else "IMPLEMENTED_ONLY",

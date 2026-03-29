@@ -10,6 +10,7 @@ from typing import Any
 from dotenv import load_dotenv
 
 from bdts.capital import CapitalAllocator, CapitalPublisher, default_layer7_config
+from bdts.compliance import CompliancePublisher, ComplianceService
 from bdts.core import ConfigService
 from bdts.execution import ExecutionPublisher, ExecutionService, default_layer12_config
 from bdts.kafka import ConfluentKafkaProducer, KafkaTopicMapper
@@ -1175,6 +1176,94 @@ def run_performance_worker(
         "processed": processed,
         "summaries_published": summaries_published,
         "alerts_published": alerts_published,
+    }
+
+
+def run_compliance_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    max_messages: int | None = None,
+    producer_factory: Callable[[dict[str, Any]], Any] = ConfluentKafkaProducer,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer16-compliance",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = producer_factory({"bootstrap.servers": bootstrap_servers})
+    publisher = CompliancePublisher(producer)
+    service = ComplianceService()
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    reports_published = 0
+    breaches_published = 0
+    exports_published = 0
+    topics = [
+        "market.nifty50.signals.risk_validated",
+        "market.nifty50.execution.events",
+        "market.nifty50.reconciliation.breach",
+        "market.nifty50.risk.breach",
+        "system.audit.logs",
+    ]
+    consumer.subscribe(topics)
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                continue
+            if msg.error():
+                continue
+            source_topic = msg.topic()
+            payload = json.loads(msg.value().decode("utf-8"))
+            result = service.process_event(source_topic, payload)
+            ts = payload.get("timestamp", datetime.now(UTC).isoformat())
+            trading_day = _parse_timestamp(ts).date().isoformat()
+            report = service.generate_daily_report(trading_day)
+            export = service.export_audit(trading_day)
+            publisher.publish_daily_report(report)
+            reports_published += 1
+            breaches = list(result.get("breaches", []) or [])
+            if breaches:
+                breaches_published += publisher.publish_breaches(breaches)
+            exports_published += publisher.publish_audit_export(trading_day, export)
+            processed += 1
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "worker": "layer16_compliance",
+                            "processed": processed,
+                            "reports_published": reports_published,
+                            "breaches_published": breaches_published,
+                            "exports_published": exports_published,
+                        }
+                    )
+                )
+            if max_messages is not None and processed >= max_messages:
+                break
+    finally:
+        consumer.close()
+        flush = getattr(producer, "flush", None)
+        if callable(flush):
+            flush()
+    return {
+        "ok": True,
+        "processed": processed,
+        "reports_published": reports_published,
+        "breaches_published": breaches_published,
+        "exports_published": exports_published,
     }
 
 
