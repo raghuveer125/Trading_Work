@@ -435,7 +435,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 6 | Strategy Lifecycle Manager | 2 | ✅ DONE | 2026-03-28 | 2026-03-28 | Stateful lifecycle governance completed: strict topic split, strategy states, cooldown/rate-limit/max-active guards, dynamic risk gating, conflict suppression, and audit-first publisher contracts (164/164 tests passing). |
 | 7 | Capital Allocation Layer | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Config-driven capital sizing completed: per-strategy/index/total caps, performance + risk-state multipliers, sized signal output to Layer 8, and audit-first publisher contract (172/172 tests passing). |
 | 8 | Risk Engine | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Multi-level pre-trade risk validation completed: signal/strategy/portfolio checks, overlap guards, volatility gating, kill switch, and strict pass/fail topic contracts (179/179 tests passing). |
-| 9 | Paper → Live Graduation Gate | 2 | ⬜ NOT STARTED | — | — | — |
+| 9 | Paper → Live Graduation Gate | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Per-strategy/variant graduation state machine completed with PAPER/CANDIDATE/LIVE/SUSPENDED states, stability windows, shadow-pass requirement, regression rollback/suspend logic, and lifecycle/audit publishers (184/184 tests passing). |
 | 10 | Order Management System (OMS) | 3 | ⬜ NOT STARTED | — | — | — |
 | 11 | Reconciliation Service | 3 | ⬜ NOT STARTED | — | — | — |
 | 12 | Execution Service | 3 | ⬜ NOT STARTED | — | — | — |
@@ -968,6 +968,47 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 9 Detail — Paper → Live Graduation Gate ✅
+
+**Completed in this slice**
+- [x] Added canonical Layer 9 graduation gate (`GraduationGate`)
+- [x] Added runtime config manager + validation (`GraduationConfigManager`)
+- [x] Added mandatory per-(strategy_name, variant_id) state machine:
+  - [x] `PAPER`
+  - [x] `CANDIDATE`
+  - [x] `LIVE`
+  - [x] `SUSPENDED`
+- [x] Added config-driven promotion criteria:
+  - [x] min trades
+  - [x] min active days
+  - [x] min win rate
+  - [x] max drawdown
+  - [x] max slippage
+  - [x] min fill rate
+- [x] Added stability requirement:
+  - [x] sustained passing windows before LIVE promotion
+- [x] Added shadow-mode integration:
+  - [x] optional shadow-pass requirement before promotion
+- [x] Added LIVE regression detection:
+  - [x] rollback to PAPER on moderate degradation
+  - [x] suspend on severe degradation
+- [x] Added strict output contract:
+  - [x] `market.<index>.strategy.lifecycle`
+  - [x] `market.<index>.strategy.audit`
+- [x] Added canonical Layer 9 publisher (`GraduationPublisher`)
+- [x] Added canonical Layer 9 tests (`tests/test_layer9_graduation_gate.py`)
+
+**Tests**
+- [x] Layer 9 tests: 5/5 passing
+- [x] Full regression suite: 184/184 passing after Layer 9 completion
+
+**DONE Criteria** ✅
+- [x] Graduation logic is stateful, deterministic, and per strategy+variant
+- [x] Promotion requires stability, not one-off spikes
+- [x] Regression in LIVE auto-triggers rollback/suspend decisions
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1016,6 +1057,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-28 | Layer 6 enforces strict raw/validated/audit signal topic split with stateful lifecycle gates | Prevents policy ambiguity and gives deterministic governance (allow/block/shadow) with full traceability before downstream risk/execution layers. |
 | 2026-03-29 | Layer 7 capital sizing uses config-driven caps plus performance/risk multipliers | Keeps position sizing adaptive but bounded, ensuring consistent capital discipline before Layer 8 risk checks. |
 | 2026-03-29 | Layer 8 enforces multi-level pre-trade risk with kill switch and volatility guards | Separates “should trade at all” from sizing, preventing stale/high-risk/overlap trades from reaching execution path. |
+| 2026-03-29 | Layer 9 implemented as per-strategy/variant graduation state machine | Prevents premature live promotion by requiring sustained stability and supports automatic live regression rollback/suspend governance. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
