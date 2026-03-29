@@ -434,7 +434,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 5 | Strategy Engine | 2 | ✅ DONE | 2026-03-28 | 2026-03-28 | Hardened Layer 5 completed: runtime config reload, dynamic registry, deterministic A/B variants, explainability trace, config-driven confidence + dedupe/cooldown, and signals.raw publisher (156/156 tests passing). |
 | 6 | Strategy Lifecycle Manager | 2 | ✅ DONE | 2026-03-28 | 2026-03-28 | Stateful lifecycle governance completed: strict topic split, strategy states, cooldown/rate-limit/max-active guards, dynamic risk gating, conflict suppression, and audit-first publisher contracts (164/164 tests passing). |
 | 7 | Capital Allocation Layer | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Config-driven capital sizing completed: per-strategy/index/total caps, performance + risk-state multipliers, sized signal output to Layer 8, and audit-first publisher contract (172/172 tests passing). |
-| 8 | Risk Engine | 2 | ⬜ NOT STARTED | — | — | — |
+| 8 | Risk Engine | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Multi-level pre-trade risk validation completed: signal/strategy/portfolio checks, overlap guards, volatility gating, kill switch, and strict pass/fail topic contracts (179/179 tests passing). |
 | 9 | Paper → Live Graduation Gate | 2 | ⬜ NOT STARTED | — | — | — |
 | 10 | Order Management System (OMS) | 3 | ⬜ NOT STARTED | — | — | — |
 | 11 | Reconciliation Service | 3 | ⬜ NOT STARTED | — | — | — |
@@ -931,6 +931,43 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 8 Detail — Risk Engine ✅
+
+**Completed in this slice**
+- [x] Added canonical Layer 8 risk engine (`RiskEngine`)
+- [x] Added runtime config manager + validation (`RiskConfigManager`)
+- [x] Added strict input/output contract:
+  - [x] input stream: `market.<index>.signals.sized` (`signal_sized`)
+  - [x] pass stream: `market.<index>.signals.risk_validated`
+  - [x] fail stream: `market.<index>.risk.breach`
+  - [x] audit stream: `market.<index>.signals.audit`
+- [x] Added multi-level risk checks:
+  - [x] signal-level (confidence, freshness, valid allocation)
+  - [x] strategy-level (cooldown, max open trades, drawdown guard)
+  - [x] portfolio-level (total/index exposure limits, max capital per trade)
+  - [x] position-overlap guard (same strike/direction/expiry)
+- [x] Added volatility guard with Layer 4b context:
+  - [x] PCR extremes
+  - [x] gamma instability (abs GEX)
+  - [x] optional OI spike block
+- [x] Added daily-loss kill switch:
+  - [x] auto-activate from PnL threshold
+  - [x] block all signals while active
+- [x] Added deterministic decision payloads with explicit reason codes
+- [x] Added canonical Layer 8 publisher (`RiskPublisher`)
+- [x] Added canonical Layer 8 tests (`tests/test_layer8_risk_engine.py`)
+
+**Tests**
+- [x] Layer 8 tests: 7/7 passing
+- [x] Full regression suite: 179/179 passing after Layer 8 completion
+
+**DONE Criteria** ✅
+- [x] Layer 8 performs risk validation only (no execution, no strategy logic)
+- [x] Every blocked decision is explainable via reason list
+- [x] Pass/fail routing is strict and replay-deterministic
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -978,6 +1015,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-28 | Layer 5 hardened as config-first registry with deterministic A/B + explainability trace | Enables runtime tuning and controlled experimentation without redeploy while keeping every emitted signal reproducible and debuggable. |
 | 2026-03-28 | Layer 6 enforces strict raw/validated/audit signal topic split with stateful lifecycle gates | Prevents policy ambiguity and gives deterministic governance (allow/block/shadow) with full traceability before downstream risk/execution layers. |
 | 2026-03-29 | Layer 7 capital sizing uses config-driven caps plus performance/risk multipliers | Keeps position sizing adaptive but bounded, ensuring consistent capital discipline before Layer 8 risk checks. |
+| 2026-03-29 | Layer 8 enforces multi-level pre-trade risk with kill switch and volatility guards | Separates “should trade at all” from sizing, preventing stale/high-risk/overlap trades from reaching execution path. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
