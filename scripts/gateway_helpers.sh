@@ -8,6 +8,8 @@
 #   bdts_local_down     # stops Kafka/Redis/Postgres
 #   bdts_local_status   # shows infra status
 #   bdts_local_run      # one-command infra + app (foreground)
+#   bdts_start_all      # one-command clean start in background + token + status
+#   bdts_stop_all       # stop API + infra
 #   bdts_preflight      # infra/app readiness checks
 #   bdts_auth_begin     # open FYERS login page in browser
 #   bdts_ingest_smoke   # fetch one live quote -> Kafka -> consume back
@@ -31,6 +33,9 @@
 
 BDTS_ROOT="/Users/raghuveersingh.choudhari/Documents/Bhoomi_Daksh_Trading"
 BDTS_ENV_FILE="${BDTS_ENV_FILE:-.env}"
+BDTS_RUN_DIR="$BDTS_ROOT/.bdts"
+BDTS_API_PID_FILE="$BDTS_RUN_DIR/api.pid"
+BDTS_API_LOG_FILE="$BDTS_RUN_DIR/api.log"
 
 bdts_bootstrap() {
   (
@@ -144,6 +149,49 @@ bdts_stop_api() {
 bdts_local_run() {
   cd "$BDTS_ROOT"
   bash scripts/local_stack.sh run
+}
+
+bdts_start_all() {
+  cd "$BDTS_ROOT"
+  mkdir -p "$BDTS_RUN_DIR"
+
+  source .venv/bin/activate
+  bash scripts/local_stack.sh stop-api >/dev/null 2>&1 || true
+  bash scripts/local_stack.sh up
+
+  set -a
+  source "$BDTS_ENV_FILE"
+  set +a
+
+  nohup python -m bdts.main >>"$BDTS_API_LOG_FILE" 2>&1 &
+  local api_pid=$!
+  disown "$api_pid" 2>/dev/null || true
+  echo "$api_pid" >"$BDTS_API_PID_FILE"
+
+  local tries=30
+  local i
+  for i in $(seq 1 "$tries"); do
+    if curl -s http://127.0.0.1:8000/health | grep -q '"status":"ok"'; then
+      break
+    fi
+    sleep 1
+  done
+
+  if ! curl -s http://127.0.0.1:8000/health | grep -q '"status":"ok"'; then
+    echo "ERROR: API did not become healthy."
+    echo "Check log: $BDTS_API_LOG_FILE"
+    return 1
+  fi
+
+  bdts_token
+  bdts_status
+}
+
+bdts_stop_all() {
+  cd "$BDTS_ROOT"
+  bash scripts/local_stack.sh stop-api || true
+  bash scripts/local_stack.sh down || true
+  rm -f "$BDTS_API_PID_FILE"
 }
 
 bdts_ingest_smoke() {
