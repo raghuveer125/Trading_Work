@@ -108,6 +108,8 @@ kafka:
     system_observability_alerts: "system.observability.alerts"
     system_performance_summary: "system.performance.summary"
     system_performance_degradation: "system.performance.degradation"
+    system_auth_events: "system.auth.events"
+    system_auth_health: "system.auth.health"
 
 redis:
   host: "localhost"
