@@ -440,7 +440,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 11 | Reconciliation Service | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Continuous reconciliation completed with truth hierarchy, grace-window checks, idempotent auto-corrections, drift thresholds, and reconciliation audit/breach publishers (195/195 tests passing). |
 | 12 | Execution Service | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Unified paper/live execution service completed with retry-safe adapter dispatch, callback handling, and deterministic execution/broker event publishing back to OMS and reconciliation streams (202/202 tests passing). |
 | 13 | Support Services | 4 | ✅ DONE | 2026-03-29 | 2026-03-29 | Event-driven support services completed: severity-aware notifications, IST scheduler, safe runtime config reload, immutable append-only audit, and system.* topic publishers (207/207 tests passing). |
-| 14 | Disaster Recovery | 4 | ⬜ NOT STARTED | — | — | — |
+| 14 | Disaster Recovery | 4 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic recovery service completed with checkpoint persistence, replay dedupe, emergency stop/resume controls, startup recovery summaries, and recovery event/audit publishers (212/212 tests passing). |
 | 15 | Security Layer | 4 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Core primitives done early in Foundation F2; layer integration still pending. |
 | 16 | Compliance / Reporting | 5 | ⬜ NOT STARTED | — | — | — |
 | 17 | Observability | 5 | ⬜ NOT STARTED | — | — | — |
@@ -1161,6 +1161,40 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 14 Detail — Disaster Recovery ✅
+
+**Completed in this slice**
+- [x] Added canonical disaster recovery service (`DisasterRecoveryService`)
+- [x] Added runtime config manager + validation (`RecoveryConfigManager`)
+- [x] Added checkpoint persistence contract:
+  - [x] service/topic/partition/offset/state-hash checkpoints
+  - [x] monotonic offset guard (reject regression)
+- [x] Added deterministic replay flow:
+  - [x] replay event application with idempotent dedupe (`event_id`)
+  - [x] bounded processed-event cache
+- [x] Added emergency controls:
+  - [x] `EMERGENCY_STOP`
+  - [x] `RESUME`
+  - [x] `START_RECOVERY`
+  - [x] `COMPLETE_RECOVERY`
+- [x] Added startup recovery summary:
+  - [x] deterministic checkpoint snapshot emission
+- [x] Added canonical recovery publisher (`DisasterRecoveryPublisher`) with strict outputs:
+  - [x] `system.recovery.events`
+  - [x] `system.recovery.audit`
+- [x] Added canonical Layer 14 tests (`tests/test_layer14_disaster_recovery.py`)
+
+**Tests**
+- [x] Layer 14 tests: 5/5 passing
+- [x] Full regression suite: 212/212 passing after Layer 14 completion
+
+**DONE Criteria** ✅
+- [x] Crash/restart replay is deterministic and deduplicated
+- [x] Recovery controls are explicit and auditable
+- [x] Restart path avoids duplicate actions via replay guards
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1214,6 +1248,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 11 reconciliation uses broker-preferred execution/position truth with idempotent sync | Detects and safely corrects state drift while escalating high-risk mismatches (unknown orders, major drifts) without creating correction loops. |
 | 2026-03-29 | Layer 12 executes through a unified paper/live adapter with deterministic callbacks | Preserves a single execution contract across modes and ensures retry/callback behavior is auditable without polluting OMS with broker logic. |
 | 2026-03-29 | Layer 13 support services enforce event-driven ops with immutable audit and safe config reload | Improves live operability by making notifications/scheduling/config/audit decoupled, controllable, and failure-resilient. |
+| 2026-03-29 | Layer 14 recovery enforces checkpoint monotonicity and replay dedupe with emergency controls | Ensures restart safety by preventing duplicate actions while preserving deterministic recovery state reconstruction. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
