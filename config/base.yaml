@@ -106,6 +106,8 @@ kafka:
     system_observability_metrics: "system.observability.metrics"
     system_observability_health: "system.observability.health"
     system_observability_alerts: "system.observability.alerts"
+    system_performance_summary: "system.performance.summary"
+    system_performance_degradation: "system.performance.degradation"
 
 redis:
   host: "localhost"

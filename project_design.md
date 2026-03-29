@@ -444,7 +444,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 15 | Security Layer | 4 | ✅ DONE | 2026-03-28 | 2026-03-29 | Layer 15 integration completed: trust-boundary auth gates, RBAC/action authorization, service auth checks, security audit publisher, and config-reloadable policy enforcement (217/217 tests passing). |
 | 16 | Compliance / Reporting | 5 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic compliance/reporting implemented: daily reports, immutable audit exports, config-driven breach detection, and compliance publisher contracts (235/235 tests passing). |
 | 17 | Observability | 5 | ✅ DONE | 2026-03-29 | 2026-03-29 | Observability stack completed: metrics aggregation, health-state model, severity alerts with dedupe/throttle, and observability publisher contracts (240/240 tests passing). |
-| 18 | Model / Strategy Performance Tracker | 5 | ⬜ NOT STARTED | — | — | — |
+| 18 | Model / Strategy Performance Tracker | 5 | ✅ DONE | 2026-03-29 | 2026-03-29 | Performance tracker completed: per-strategy/variant daily summaries, config-driven degradation detection, and performance summary/degradation publishers (244/244 tests passing). |
 | 19 | Auth Layer (Fyers) | 5 | ⬜ NOT STARTED | — | — | — |
 | 20 | API Gateway + Frontend | 6 | ⬜ NOT STARTED | — | — | — |
 
@@ -1335,6 +1335,40 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 18 Detail — Model / Strategy Performance Tracker ✅
+
+**Completed in this slice**
+- [x] Added canonical Layer 18 performance tracker service (`PerformanceTrackerService`)
+- [x] Added runtime config manager + validation (`PerformanceConfigManager`)
+- [x] Added per-strategy/per-variant daily tracking:
+  - [x] realized PnL
+  - [x] wins/losses + win rate
+  - [x] max drawdown
+  - [x] avg slippage
+  - [x] fill rate
+- [x] Added config-driven degradation detection:
+  - [x] warning and critical thresholds for drawdown
+  - [x] warning and critical thresholds for win rate
+  - [x] warning and critical thresholds for slippage
+  - [x] warning and critical thresholds for fill rate
+  - [x] minimum trades guard before degradation evaluation
+- [x] Added degradation alert emission contract (`STRATEGY_DEGRADATION`)
+- [x] Added canonical Layer 18 publisher (`PerformancePublisher`) with strict outputs:
+  - [x] `system.performance.summary`
+  - [x] `system.performance.degradation`
+- [x] Added canonical Layer 18 tests (`tests/test_layer18_performance_tracker.py`)
+
+**Tests**
+- [x] Layer 18 tests: 4/4 passing
+- [x] Full regression suite: 244/244 passing after Layer 18 completion
+
+**DONE Criteria** ✅
+- [x] Daily performance summaries are deterministic and idempotent
+- [x] Degradation detection is fully config-driven
+- [x] Tracker remains read/process/report only (no strategy or execution mutation)
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1394,6 +1428,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 2 completed with strict schema contracts and per-type dead-letter routing | Prevents silent data-shape drift by enforcing deterministic validation and standardized reject events before downstream feature/signal layers consume data. |
 | 2026-03-29 | Layer 16 implemented as deterministic compliance/reporting with immutable daily finalization | Ensures regulator/review-ready auditability by separating read/process/report controls from trading logic and enforcing repeatable breach/report outcomes. |
 | 2026-03-29 | Layer 17 implemented with metric aggregation + health-state + alert dedupe/throttle controls | Improves production operability by surfacing latency/throughput/error/lag and reducing alert fatigue while keeping observability deterministic and decoupled. |
+| 2026-03-29 | Layer 18 implemented with per-strategy daily scoring + config-driven degradation alerts | Enables continuous strategy quality governance by detecting performance drift early without coupling tracker logic to execution/risk decisions. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
