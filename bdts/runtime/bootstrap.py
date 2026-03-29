@@ -82,6 +82,7 @@ LAYER_EVENT_MAP: dict[str, tuple[str, ...]] = {
     "7": ("signals_sized",),
     "8": ("signals_risk_validated", "risk_breach"),
     "10": ("orders_commands", "orders_events", "positions_events"),
+    "11": ("reconciliation_breach",),
     "12": ("execution_events",),
     "13": ("metrics", "health", "alerts"),
     "16": ("compliance_report", "compliance_breach", "compliance_export"),
@@ -251,7 +252,7 @@ def render_validation_summary(report: dict[str, Any]) -> str:
         f"  ticks={pipeline['ticks']['output_count']}, validated={pipeline['validated']['output_count']}, candles={pipeline['candles']['output_count']}, signals={pipeline['signals']['output_count']}, lifecycle={pipeline['lifecycle']['output_count']}, capital={pipeline['capital']['output_count']}, risk={pipeline['risk']['output_count']}, oms={pipeline['oms']['output_count']}",
         f"Errors: total={errors['total_errors']}",
     ]
-    for layer_id in ("1", "2", "4", "5", "6", "7", "8", "10", "12", "13", "16", "18", "19", "20"):
+    for layer_id in ("1", "2", "4", "5", "6", "7", "8", "10", "11", "12", "13", "16", "18", "19", "20"):
         layer = report["layers"].get(layer_id)
         if layer is None:
             continue
@@ -441,6 +442,7 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     capital_active = bool(background_runners.get("layer7_capital"))
     risk_active = bool(background_runners.get("layer8_risk"))
     oms_active = bool(background_runners.get("layer10_oms"))
+    reconciliation_active = bool(background_runners.get("layer11_reconciliation"))
     execution_active = bool(background_runners.get("layer12_execution"))
     status: dict[str, dict[str, str]] = {}
     for layer in range(1, 21):
@@ -490,6 +492,10 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     status["10"] = {
         "state": "ACTIVE" if oms_active else "IMPLEMENTED_ONLY",
         "note": "oms worker consuming risk-approved signals and publishing order events" if oms_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["11"] = {
+        "state": "ACTIVE" if reconciliation_active else "IMPLEMENTED_ONLY",
+        "note": "reconciliation worker consuming oms and broker state events and publishing audits" if reconciliation_active else "code exists but not started as a dedicated runtime worker",
     }
     status["12"] = {
         "state": "ACTIVE" if execution_active else "IMPLEMENTED_ONLY",

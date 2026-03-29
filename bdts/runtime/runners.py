@@ -16,6 +16,7 @@ from bdts.runtime.pipeline_workers import (
     run_execution_worker,
     run_lifecycle_worker,
     run_oms_worker,
+    run_reconciliation_worker,
     run_risk_worker,
     run_strategy_worker,
     run_validation_worker,
@@ -94,6 +95,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                 ),
             ),
             BackgroundRunnerSpec(
+                name="layer11_reconciliation",
+                target=lambda stop_requested: run_reconciliation_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
+            BackgroundRunnerSpec(
                 name="layer12_execution",
                 target=lambda stop_requested: run_execution_worker(
                     stop_requested=stop_requested,
@@ -161,6 +169,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                 ),
             ),
             BackgroundRunnerSpec(
+                name="layer11_reconciliation",
+                target=lambda stop_requested: run_reconciliation_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
+            BackgroundRunnerSpec(
                 name="layer12_execution",
                 target=lambda stop_requested: run_execution_worker(
                     stop_requested=stop_requested,
@@ -221,6 +236,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
         BackgroundRunnerSpec(
             name="layer10_oms",
             target=lambda stop_requested: run_oms_worker(
+                stop_requested=stop_requested,
+                emit_output=False,
+            ),
+        ),
+        BackgroundRunnerSpec(
+            name="layer11_reconciliation",
+            target=lambda stop_requested: run_reconciliation_worker(
                 stop_requested=stop_requested,
                 emit_output=False,
             ),
