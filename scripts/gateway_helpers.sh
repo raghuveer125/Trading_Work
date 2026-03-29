@@ -15,6 +15,10 @@
 #   bdts_watchlist_init    # create watchlist table
 #   bdts_watchlist_add ... # add symbols to DB-backed watchlist
 #   bdts_watchlist_list    # list DB-backed watchlist symbols
+#   bdts_index_init        # create index constituent table
+#   bdts_index_seed_all    # seed Nifty50, Sensex, BankNifty into DB
+#   bdts_index_list ...    # list one index from DB
+#   bdts_index_names       # list all stored indices
 #   bdts_stop_api       # stop running BDTS API on port 8000
 #   bdts_set_fyers_token [token]   # auto-update FYERS_ACCESS_TOKEN in .env
 #   bdts_auth_sync                 # read token from clipboard -> .env -> auth check
@@ -174,6 +178,30 @@ bdts_watchlist_list() {
   cd "$BDTS_ROOT"
   source .venv/bin/activate
   python3 scripts/watchlist_db_tool.py --env-file "$BDTS_ENV_FILE" list
+}
+
+bdts_index_init() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  python3 scripts/index_db_tool.py --env-file "$BDTS_ENV_FILE" init
+}
+
+bdts_index_seed_all() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  python3 scripts/index_db_tool.py --env-file "$BDTS_ENV_FILE" seed ALL
+}
+
+bdts_index_list() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  python3 scripts/index_db_tool.py --env-file "$BDTS_ENV_FILE" list "$@"
+}
+
+bdts_index_names() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  python3 scripts/index_db_tool.py --env-file "$BDTS_ENV_FILE" list-indices
 }
 
 _bdts_read_clipboard() {
