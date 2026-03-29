@@ -9,6 +9,7 @@
 #   bdts_local_status   # shows infra status
 #   bdts_local_run      # one-command infra + app (foreground)
 #   bdts_preflight      # infra/app readiness checks
+#   bdts_auth_begin     # open FYERS login page in browser
 #   bdts_stop_api       # stop running BDTS API on port 8000
 #   bdts_set_fyers_token [token]   # auto-update FYERS_ACCESS_TOKEN in .env
 #   bdts_auth_sync                 # read token from clipboard -> .env -> auth check
@@ -142,32 +143,10 @@ _bdts_read_clipboard() {
   return 1
 }
 
-_bdts_validate_jwt_like() {
-  local token="${1:-}"
-  [[ "$token" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]]
-}
-
-_bdts_extract_token() {
-  local raw="${1:-}"
-  raw="$(printf '%s' "$raw" | tr -d '\r\n')"
-  raw="${raw#\"}"
-  raw="${raw%\"}"
-  raw="${raw#\'}"
-  raw="${raw%\'}"
-
-  if _bdts_validate_jwt_like "$raw"; then
-    printf '%s' "$raw"
-    return 0
-  fi
-
-  local extracted
-  extracted="$(printf '%s' "$raw" | grep -Eo '[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+' | head -n 1 || true)"
-  if [[ -n "$extracted" ]]; then
-    printf '%s' "$extracted"
-    return 0
-  fi
-
-  return 1
+bdts_auth_begin() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  python3 scripts/fyers_token_tool.py --env-file "$BDTS_ENV_FILE" login-url --open-browser
 }
 
 bdts_set_fyers_token() {
@@ -181,22 +160,14 @@ bdts_set_fyers_token() {
     fi
   fi
 
-  new_token="$(_bdts_extract_token "$new_token" || true)"
-
   if [[ -z "$new_token" ]]; then
-    echo "No valid Fyers token found in clipboard/input."
-    echo "Copy only the token string, or pass it directly:"
-    echo "  bdts_auth_sync '<token>'"
+    echo "No clipboard/input found."
+    echo "Use one of these:"
+    echo "  bdts_auth_begin"
+    echo "  bdts_auth_sync '<redirect-url-or-token>'"
     return 1
   fi
-  if ! _bdts_validate_jwt_like "$new_token"; then
-    echo "Provided token format is invalid."
-    return 1
-  fi
-
-  python3 scripts/set_env_value.py --file "$BDTS_ENV_FILE" --key FYERS_ACCESS_TOKEN --value "$new_token" >/dev/null
-  export FYERS_ACCESS_TOKEN="$new_token"
-  echo "FYERS_ACCESS_TOKEN updated in .env"
+  python3 scripts/fyers_token_tool.py --env-file "$BDTS_ENV_FILE" exchange --raw "$new_token" --write-env
 }
 
 bdts_auth_sync() {
