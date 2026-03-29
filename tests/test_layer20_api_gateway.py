@@ -75,14 +75,21 @@ def test_health_endpoints():
 def test_app_startup_auto_starts_ingestion_runner(monkeypatch):
     called = {"count": 0}
 
-    def _fake_runner(*, stop_requested=None, emit_output=True, **kwargs):
-        _ = kwargs
-        called["count"] += 1
-        if stop_requested is not None:
-            stop_requested()
-        return {"ok": True, "stopped": True}
+    class _FakeRunnerManager:
+        def __init__(self, specs):  # noqa: ARG002
+            pass
 
-    monkeypatch.setattr("bdts.api.app.run_continuous_ingestion", _fake_runner)
+        def start_all(self):
+            called["count"] += 1
+            return ("watchlist_ingestion",)
+
+        def status_snapshot(self):
+            return {"watchlist_ingestion": True}
+
+        def stop_all(self):
+            return None
+
+    monkeypatch.setattr("bdts.api.app.BackgroundRunnerManager", _FakeRunnerManager)
     app = create_app()
     with TestClient(app) as client:
         res = client.get("/health")
@@ -128,7 +135,7 @@ def test_control_pause_resume_with_operator_role():
     s = client.get("/api/v1/system/status", headers=headers)
     assert s.status_code == 200
     assert s.json()["trading_paused"] is True
-    assert "ingestion_runner_started" in s.json()
+    assert "background_runners" in s.json()
 
     r = client.post("/api/v1/system/control/resume", json={"reason": "done"}, headers=headers)
     assert r.status_code == 200

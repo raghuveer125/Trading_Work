@@ -6,7 +6,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import threading
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -16,8 +15,8 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, 
 from pydantic import BaseModel
 
 from bdts.auth import FyersAuthService
+from bdts.runtime import BackgroundRunnerManager, default_runner_specs
 from bdts.security import SecurityLayer
-from scripts.continuous_watchlist_ingestion import run_continuous_ingestion
 
 
 class _NoopAuthClient:
@@ -77,7 +76,7 @@ class GatewayState:
     pause_reason: str = ""
     paused_at: str = ""
     latest_performance: dict[str, Any] = field(default_factory=dict)
-    ingestion_runner_started: bool = False
+    background_runners: dict[str, bool] = field(default_factory=dict)
 
 
 class PauseRequest(BaseModel):
@@ -97,27 +96,19 @@ def create_app(
     app_state = state or GatewayState()
     sec = security_layer or SecurityLayer({"trust_boundaries": {"external_enforce_ip_whitelist": False}})
     auth = auth_service or FyersAuthService(auth_client=_NoopAuthClient(), token_store=_NoopTokenStore())
-    auto_runner_enabled = os.environ.get("BDTS_AUTO_START_INGESTION", "1").strip().lower() not in {"0", "false", "no"}
+    runner_manager = BackgroundRunnerManager(default_runner_specs())
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.ingestion_stop_event = threading.Event()
-        app.state.ingestion_thread = None
-        if auto_runner_enabled:
-            def _runner() -> None:
-                run_continuous_ingestion(
-                    stop_requested=app.state.ingestion_stop_event.is_set,
-                    emit_output=False,
-                )
-
-            thread = threading.Thread(target=_runner, name="bdts-watchlist-ingestion", daemon=True)
-            app.state.ingestion_thread = thread
-            thread.start()
-            app_state.ingestion_runner_started = True
+        started = runner_manager.start_all()
+        app_state.background_runners = runner_manager.status_snapshot()
+        if started:
+            for name in started:
+                app_state.background_runners[name] = True
         try:
             yield
         finally:
-            app.state.ingestion_stop_event.set()
+            runner_manager.stop_all()
 
     app = FastAPI(title="BDTS API Gateway", version="1.0.0", lifespan=lifespan)
 
@@ -161,7 +152,7 @@ def create_app(
             "trading_paused": app_state.trading_paused,
             "pause_reason": app_state.pause_reason,
             "paused_at": app_state.paused_at,
-            "ingestion_runner_started": app_state.ingestion_runner_started,
+            "background_runners": dict(app_state.background_runners),
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "layers_complete_through": 19,
         }
