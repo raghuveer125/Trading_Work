@@ -1507,3 +1507,4 @@ Index master data support:
 - DB-backed index constituent store added for `NIFTY50`, `SENSEX`, and `BANKNIFTY`
 - Official-source seeding flow added for NSE index CSVs and BSE Sensex constituent reference
 - Terminal helpers added to seed and inspect index memberships before building strategy universes
+- Continuous DB-backed watchlist ingestion runner added with IST market-hours awareness for live runtime use

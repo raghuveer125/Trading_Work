@@ -20,6 +20,7 @@
 #   bdts_index_seed_all    # seed Nifty50, Sensex, BankNifty into DB
 #   bdts_index_list ...    # list one index from DB
 #   bdts_index_names       # list all stored indices
+#   bdts_ingest_watchlist_run  # continuous market-hours runner
 #   bdts_stop_api       # stop running BDTS API on port 8000
 #   bdts_set_fyers_token [token]   # auto-update FYERS_ACCESS_TOKEN in .env
 #   bdts_auth_sync                 # read token from clipboard -> .env -> auth check
@@ -161,6 +162,15 @@ bdts_ingest_watchlist() {
   source "$BDTS_ENV_FILE"
   set +a
   python3 scripts/live_watchlist_ingestion.py "$@"
+}
+
+bdts_ingest_watchlist_run() {
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+  set -a
+  source "$BDTS_ENV_FILE"
+  set +a
+  python3 scripts/continuous_watchlist_ingestion.py "$@"
 }
 
 bdts_watchlist_init() {
