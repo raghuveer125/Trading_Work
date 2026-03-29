@@ -9,6 +9,8 @@
 #   bdts_local_status   # shows infra status
 #   bdts_local_run      # one-command infra + app (foreground)
 #   bdts_preflight      # infra/app readiness checks
+#   bdts_set_fyers_token [token]   # auto-update FYERS_ACCESS_TOKEN in .env
+#   bdts_auth_sync                 # read token from clipboard -> .env -> auth check
 #   bdts_token          # sets BDTS_TOKEN variable
 #   bdts_status
 #   bdts_pause "manual test"
@@ -124,4 +126,50 @@ bdts_preflight() {
 bdts_local_run() {
   cd "$BDTS_ROOT"
   bash scripts/local_stack.sh run
+}
+
+_bdts_read_clipboard() {
+  if command -v pbpaste >/dev/null 2>&1; then
+    pbpaste
+    return 0
+  fi
+  return 1
+}
+
+_bdts_validate_jwt_like() {
+  local token="${1:-}"
+  [[ "$token" == *.*.* ]]
+}
+
+bdts_set_fyers_token() {
+  set -eo pipefail
+  cd "$BDTS_ROOT"
+  source .venv/bin/activate
+
+  local new_token="${1:-}"
+  if [[ -z "$new_token" ]]; then
+    if _bdts_read_clipboard >/dev/null 2>&1; then
+      new_token="$(_bdts_read_clipboard | tr -d '\r\n')"
+    fi
+  fi
+
+  if [[ -z "$new_token" ]]; then
+    echo "No token provided. Pass token as argument or copy it first."
+    return 1
+  fi
+  if ! _bdts_validate_jwt_like "$new_token"; then
+    echo "Provided token format is invalid."
+    return 1
+  fi
+
+  python3 scripts/set_env_value.py --file .env --key FYERS_ACCESS_TOKEN --value "$new_token" >/dev/null
+  export FYERS_ACCESS_TOKEN="$new_token"
+  echo "FYERS_ACCESS_TOKEN updated in .env"
+}
+
+bdts_auth_sync() {
+  bdts_set_fyers_token "${1:-}" || return 1
+  echo "Token synced. Restart API to apply new token:"
+  echo "  Ctrl+C (where API runs), then run: bdts_local_run"
+  echo "After restart, run: bdts_auth_health"
 }
