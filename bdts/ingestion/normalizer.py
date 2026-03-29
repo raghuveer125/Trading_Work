@@ -34,6 +34,11 @@ class DataNormalizer:
             ts = value / 1000.0 if value > 10_000_000_000 else float(value)
             return datetime.fromtimestamp(ts, tz=timezone.utc)
         if isinstance(value, str):
+            stripped = value.strip()
+            if stripped.isdigit():
+                numeric = int(stripped)
+                ts = numeric / 1000.0 if numeric > 10_000_000_000 else float(numeric)
+                return datetime.fromtimestamp(ts, tz=timezone.utc)
             return datetime.fromisoformat(value.replace("Z", "+00:00"))
         raise ValueError("timestamp missing or invalid")
 

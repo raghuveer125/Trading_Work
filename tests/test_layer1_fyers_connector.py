@@ -58,9 +58,11 @@ class _FakeSession:
     def __init__(self, results: list[Any]) -> None:
         self._results = list(results)
         self.calls = 0
+        self.last_kwargs: dict[str, Any] = {}
 
-    def request(self, **_: Any) -> _FakeResponse:
+    def request(self, **kwargs: Any) -> _FakeResponse:
         self.calls += 1
+        self.last_kwargs = dict(kwargs)
         nxt = self._results.pop(0)
         if isinstance(nxt, Exception):
             raise nxt
@@ -207,6 +209,63 @@ def test_live_connector_retries_network_and_returns_data():
     payload = connector.get_quote("NSE:RELIANCE-EQ")
     assert payload["symbol"] == "NSE:RELIANCE-EQ"
     assert session.calls == 2
+    headers = session.last_kwargs["headers"]
+    assert headers["Authorization"] == "client:valid_token"
+    assert headers["version"] == "3"
+
+
+def test_live_connector_unwraps_fyers_quote_shape():
+    auth_client = _AuthClient(valid_tokens={"valid_token"})
+    auth = AuthManager(client=auth_client, initial_access_token="valid_token")
+    session = _FakeSession(
+        [
+            _FakeResponse(
+                200,
+                {
+                    "code": 200,
+                    "d": [
+                        {
+                            "n": "NSE:NIFTY50-INDEX",
+                            "v": {
+                                "symbol": "NSE:NIFTY50-INDEX",
+                                "lp": 22819.6,
+                                "bid": 0,
+                                "ask": 0,
+                                "ch": -486.85,
+                                "tt": "1774742400",
+                            },
+                        }
+                    ],
+                },
+            )
+        ]
+    )
+    connector = LiveFyersConnector(
+        settings=_base_settings(),
+        auth_manager=auth,
+        session=session,  # type: ignore[arg-type]
+        retry_manager=RetryManager(backoff_seconds=(0.0,)),
+    )
+    payload = connector.get_quote("NSE:NIFTY50-INDEX")
+    assert payload["symbol"] == "NSE:NIFTY50-INDEX"
+    assert payload["ltp"] == 22819.6
+    assert payload["timestamp"] == "1774742400"
+
+
+def test_normalizer_accepts_numeric_string_timestamp():
+    from bdts.ingestion.normalizer import DataNormalizer
+
+    quote = DataNormalizer.normalize_quote(
+        index="NIFTY50",
+        raw={
+            "symbol": "NSE:NIFTY50-INDEX",
+            "ltp": 22819.6,
+            "bid": 0,
+            "ask": 0,
+            "timestamp": "1774742400",
+        },
+    )
+    assert quote.timestamp.isoformat() == "2026-03-29T00:00:00+00:00"
 
 
 def test_live_connector_refreshes_token_on_auth_error():

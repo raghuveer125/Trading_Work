@@ -192,7 +192,22 @@ class LiveFyersConnector:
         self._retry = retry_manager or RetryManager(settings.retry_backoff_seconds)
 
     def get_quote(self, symbol: str) -> Mapping[str, Any]:
-        return self._get("/data/quotes", params={"symbols": symbol})
+        payload = self._get("/data/quotes", params={"symbols": symbol})
+        if isinstance(payload, Mapping):
+            entries = payload.get("d")
+            if isinstance(entries, list) and entries:
+                first = entries[0]
+                if isinstance(first, Mapping):
+                    values = first.get("v")
+                    if isinstance(values, Mapping):
+                        normalized = dict(values)
+                        normalized.setdefault("symbol", str(first.get("n", symbol)))
+                        if "tt" in normalized and "timestamp" not in normalized:
+                            normalized["timestamp"] = normalized["tt"]
+                        if "lp" in normalized and "ltp" not in normalized:
+                            normalized["ltp"] = normalized["lp"]
+                        return normalized
+        return payload
 
     def get_option_chain(self, index: str) -> Mapping[str, Any]:
         return self._get("/data/option-chain", params={"index": index})
@@ -221,8 +236,9 @@ class LiveFyersConnector:
         def _request_once() -> Mapping[str, Any]:
             token = self._auth.ensure_valid_token()
             headers = {
-                "Authorization": f"Bearer {token}",
-                "X-Client-Id": self._settings.client_id,
+                "Authorization": f"{self._settings.client_id}:{token}",
+                "Content-Type": "application/json",
+                "version": "3",
             }
             try:
                 response = self._session.request(
