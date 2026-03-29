@@ -1,0 +1,244 @@
+from __future__ import annotations
+
+import json
+import os
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from dotenv import load_dotenv
+
+from bdts.core import ConfigService
+from bdts.kafka import ConfluentKafkaProducer, KafkaTopicMapper
+from bdts.processors import AutoHealingCandleProcessor, Candle, CandleBuilder, Tick
+from bdts.runtime.mode import current_run_mode
+from bdts.validation import SchemaValidationRouter
+
+
+def _parse_timestamp(value: Any) -> datetime:
+    if isinstance(value, datetime):
+        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+    if isinstance(value, (int, float)):
+        numeric = float(value)
+        if numeric > 10_000_000_000:
+            numeric /= 1000.0
+        return datetime.fromtimestamp(numeric, tz=UTC)
+    text = str(value).strip()
+    if text.isdigit():
+        numeric = float(text)
+        if numeric > 10_000_000_000:
+            numeric /= 1000.0
+        return datetime.fromtimestamp(numeric, tz=UTC)
+    parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def normalize_tick_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    timestamp = _parse_timestamp(payload.get("timestamp"))
+    volume = payload.get("volume", payload.get("last_traded_qty", payload.get("ltq", 0)))
+    return {
+        "timestamp": int(timestamp.timestamp() * 1000),
+        "symbol": str(payload.get("symbol", "")).strip(),
+        "index": str(payload.get("index", "NIFTY50")).strip() or "NIFTY50",
+        "ltp": float(payload.get("ltp", payload.get("price", 0.0)) or 0.0),
+        "volume": float(volume or 0.0),
+        "bid": float(payload.get("bid", 0.0) or 0.0),
+        "ask": float(payload.get("ask", 0.0) or 0.0),
+        "source": str(payload.get("source", "RUNTIME")).strip() or "RUNTIME",
+    }
+
+
+class TickValidationRuntime:
+    def __init__(self, producer, topics: KafkaTopicMapper | None = None) -> None:
+        self._router = SchemaValidationRouter(producer=producer, topics=topics)
+
+    def handle(self, payload: dict[str, Any], *, now: datetime | None = None) -> bool:
+        normalized = normalize_tick_payload(payload)
+        event_now = _parse_timestamp(normalized["timestamp"])
+        validation_now = now or datetime.now(UTC)
+        if current_run_mode() in {"REPLAY", "SIMULATION"}:
+            validation_now = event_now + timedelta(seconds=1)
+        report = self._router.route(
+            payload_type="tick",
+            payload=normalized,
+            source="runtime_validation_worker",
+            now=validation_now,
+        )
+        return report.passed
+
+
+class _NoBackfillProvider:
+    def fetch_1m(self, symbol: str, index: str, start: datetime, end: datetime) -> list[Candle]:  # noqa: ARG002
+        return []
+
+
+class CandleRuntimeProcessor:
+    def __init__(self, flush_after_seconds: float = 1.0) -> None:
+        self._flush_after = timedelta(seconds=flush_after_seconds)
+        self._healers: dict[str, AutoHealingCandleProcessor] = {}
+        self._last_seen: dict[str, datetime] = {}
+
+    def ingest(self, payload: dict[str, Any]) -> list[dict[str, Any]]:
+        normalized = normalize_tick_payload(payload)
+        tick_time = _parse_timestamp(normalized["timestamp"])
+        tick = Tick(
+            symbol=normalized["symbol"],
+            index=normalized["index"],
+            price=float(normalized["ltp"]),
+            volume=int(normalized["volume"]),
+            timestamp=tick_time,
+        )
+        key = f"{tick.index}:{tick.symbol}"
+        healer = self._healers.get(key)
+        if healer is None:
+            healer = AutoHealingCandleProcessor(builder=CandleBuilder(), backfill_provider=_NoBackfillProvider())
+            self._healers[key] = healer
+        self._last_seen[key] = tick_time
+        return [serialize_candle(candle) for candle in healer.ingest_tick(tick)]
+
+    def flush_idle(self, now: datetime | None = None) -> list[dict[str, Any]]:
+        now_ts = now or datetime.now(UTC)
+        emitted: list[dict[str, Any]] = []
+        for key, last_seen in list(self._last_seen.items()):
+            if (now_ts - last_seen) < self._flush_after:
+                continue
+            healer = self._healers.get(key)
+            if healer is None:
+                continue
+            emitted.extend(serialize_candle(candle) for candle in healer.flush())
+            self._last_seen.pop(key, None)
+        return emitted
+
+    def flush_all(self) -> list[dict[str, Any]]:
+        emitted: list[dict[str, Any]] = []
+        for key, healer in list(self._healers.items()):
+            emitted.extend(serialize_candle(candle) for candle in healer.flush())
+            self._last_seen.pop(key, None)
+        return emitted
+
+
+def serialize_candle(candle: Candle) -> dict[str, Any]:
+    return {
+        "timestamp": int(candle.end.timestamp() * 1000),
+        "symbol": candle.symbol,
+        "index": candle.index,
+        "interval": candle.resolution,
+        "open": candle.open,
+        "high": candle.high,
+        "low": candle.low,
+        "close": candle.close,
+        "volume": candle.volume,
+        "source": candle.source,
+        "is_synthetic": candle.source in {"backfill", "synthetic_backfill"},
+    }
+
+
+def run_validation_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    max_messages: int | None = None,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+    topics = KafkaTopicMapper.from_topics_dict(cfg.get("kafka.topics", {}) or {})
+    raw_topics = tuple(dict.fromkeys(("market.nifty50.ticks", topics.raw_topic("quote"))))
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer2-validation",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = ConfluentKafkaProducer({"bootstrap.servers": bootstrap_servers})
+    runtime = TickValidationRuntime(producer=producer, topics=topics)
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    passed = 0
+    rejected = 0
+    consumer.subscribe(list(raw_topics))
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                continue
+            if msg.error():
+                continue
+            payload = json.loads(msg.value().decode("utf-8"))
+            ok = runtime.handle(payload, now=datetime.now(UTC))
+            processed += 1
+            passed += 1 if ok else 0
+            rejected += 0 if ok else 1
+            if emit_output:
+                print(json.dumps({"ok": True, "worker": "layer2_validation", "processed": processed, "passed": passed, "rejected": rejected}))
+            if max_messages is not None and processed >= max_messages:
+                break
+    finally:
+        consumer.close()
+    return {"ok": True, "processed": processed, "passed": passed, "rejected": rejected}
+
+
+def run_candle_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    flush_after_seconds: float = 1.0,
+    max_messages: int | None = None,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+    topics = KafkaTopicMapper.from_topics_dict(cfg.get("kafka.topics", {}) or {})
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer4a-candles",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = ConfluentKafkaProducer({"bootstrap.servers": bootstrap_servers})
+    processor = CandleRuntimeProcessor(flush_after_seconds=flush_after_seconds)
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    candles_published = 0
+    consumer.subscribe([topics.validated_ticks])
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                for candle_payload in processor.flush_idle(now=datetime.now(UTC)):
+                    key = f"{candle_payload['index']}:{candle_payload['symbol']}:{candle_payload['timestamp']}"
+                    producer.publish(topics.validated_candles, key=key, value=candle_payload)
+                    candles_published += 1
+                continue
+            if msg.error():
+                continue
+            payload = json.loads(msg.value().decode("utf-8"))
+            for candle_payload in processor.ingest(payload):
+                key = f"{candle_payload['index']}:{candle_payload['symbol']}:{candle_payload['timestamp']}"
+                producer.publish(topics.validated_candles, key=key, value=candle_payload)
+                candles_published += 1
+            processed += 1
+            if emit_output:
+                print(json.dumps({"ok": True, "worker": "layer4a_candles", "processed": processed, "candles_published": candles_published}))
+            if max_messages is not None and processed >= max_messages:
+                break
+        for candle_payload in processor.flush_all():
+            key = f"{candle_payload['index']}:{candle_payload['symbol']}:{candle_payload['timestamp']}"
+            producer.publish(topics.validated_candles, key=key, value=candle_payload)
+            candles_published += 1
+    finally:
+        consumer.close()
+    return {"ok": True, "processed": processed, "candles_published": candles_published}

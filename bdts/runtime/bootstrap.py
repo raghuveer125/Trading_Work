@@ -418,6 +418,8 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     watchlist_active = bool(background_runners.get("watchlist_ingestion"))
     replay_active = bool(background_runners.get("replay_ingestion"))
     simulation_active = bool(background_runners.get("simulation_ingestion"))
+    validation_active = bool(background_runners.get("layer2_validation"))
+    candles_active = bool(background_runners.get("layer4a_candles"))
     status: dict[str, dict[str, str]] = {}
     for layer in range(1, 21):
         status[str(layer)] = {
@@ -439,6 +441,14 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
             "state": "ACTIVE" if watchlist_active else "PARTIAL",
             "note": "FYERS live watchlist ingestion runner" if watchlist_active else "startup path present but not confirmed active",
         }
+    status["2"] = {
+        "state": "ACTIVE" if validation_active else "IMPLEMENTED_ONLY",
+        "note": "schema validation worker consuming raw ticks" if validation_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["4"] = {
+        "state": "ACTIVE" if candles_active else "IMPLEMENTED_ONLY",
+        "note": "1m candle worker consuming validated ticks" if candles_active else "code exists but not started as a dedicated runtime worker",
+    }
     status["19"] = {
         "state": "ACTIVE",
         "note": "local token-mode FYERS auth health available" if run_mode == "LIVE" else f"auth health bypass active for {run_mode.lower()} mode",

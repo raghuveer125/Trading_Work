@@ -10,6 +10,7 @@ from scripts.continuous_watchlist_ingestion import run_continuous_ingestion
 from scripts.replay_ingestion import run_replay_ingestion
 
 from bdts.runtime.mode import current_run_mode
+from bdts.runtime.pipeline_workers import run_candle_worker, run_validation_worker
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,20 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                     emit_output=False,
                 ),
             ),
+            BackgroundRunnerSpec(
+                name="layer2_validation",
+                target=lambda stop_requested: run_validation_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
+            BackgroundRunnerSpec(
+                name="layer4a_candles",
+                target=lambda stop_requested: run_candle_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
         )
     if run_mode == "SIMULATION":
         return (
@@ -45,11 +60,39 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                     emit_output=False,
                 ),
             ),
+            BackgroundRunnerSpec(
+                name="layer2_validation",
+                target=lambda stop_requested: run_validation_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
+            BackgroundRunnerSpec(
+                name="layer4a_candles",
+                target=lambda stop_requested: run_candle_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
         )
     return (
         BackgroundRunnerSpec(
             name="watchlist_ingestion",
             target=lambda stop_requested: run_continuous_ingestion(
+                stop_requested=stop_requested,
+                emit_output=False,
+            ),
+        ),
+        BackgroundRunnerSpec(
+            name="layer2_validation",
+            target=lambda stop_requested: run_validation_worker(
+                stop_requested=stop_requested,
+                emit_output=False,
+            ),
+        ),
+        BackgroundRunnerSpec(
+            name="layer4a_candles",
+            target=lambda stop_requested: run_candle_worker(
                 stop_requested=stop_requested,
                 emit_output=False,
             ),
