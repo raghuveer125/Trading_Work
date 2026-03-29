@@ -31,6 +31,10 @@ BOOTSTRAP_TOPICS: tuple[str, ...] = (
     "market.nifty50.execution.events",
     "market.nifty50.reconciliation.audit",
     "market.nifty50.reconciliation.breach",
+    "system.notifications",
+    "system.scheduler.events",
+    "system.config.events",
+    "system.audit.logs",
     "system.metrics",
     "system.health",
     "system.alerts",
@@ -62,6 +66,10 @@ PIPELINE_TOPIC_ALIASES: dict[str, tuple[str, ...]] = {
     "rejected_options": ("market.rejected.options",),
     "risk_breach": ("market.nifty50.risk.breach", "risk.breach"),
     "reconciliation_breach": ("market.nifty50.reconciliation.breach",),
+    "notifications": ("system.notifications",),
+    "scheduler_events": ("system.scheduler.events",),
+    "config_events": ("system.config.events",),
+    "audit_logs": ("system.audit.logs",),
     "metrics": ("system.metrics", "system.observability.metrics"),
     "health": ("system.health", "system.observability.health"),
     "alerts": ("system.alerts", "system.observability.alerts"),
@@ -84,7 +92,7 @@ LAYER_EVENT_MAP: dict[str, tuple[str, ...]] = {
     "10": ("orders_commands", "orders_events", "positions_events"),
     "11": ("reconciliation_breach",),
     "12": ("execution_events",),
-    "13": ("metrics", "health", "alerts"),
+    "13": ("notifications", "scheduler_events", "config_events", "audit_logs", "metrics", "health", "alerts"),
     "16": ("compliance_report", "compliance_breach", "compliance_export"),
     "18": ("performance_summary", "performance_degradation"),
     "19": ("security_audit",),
@@ -444,6 +452,7 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     oms_active = bool(background_runners.get("layer10_oms"))
     reconciliation_active = bool(background_runners.get("layer11_reconciliation"))
     execution_active = bool(background_runners.get("layer12_execution"))
+    support_active = bool(background_runners.get("layer13_support"))
     status: dict[str, dict[str, str]] = {}
     for layer in range(1, 21):
         status[str(layer)] = {
@@ -500,6 +509,10 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     status["12"] = {
         "state": "ACTIVE" if execution_active else "IMPLEMENTED_ONLY",
         "note": "execution worker consuming oms order events and publishing execution events" if execution_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["13"] = {
+        "state": "ACTIVE" if support_active else "IMPLEMENTED_ONLY",
+        "note": "support worker consuming system events and publishing notifications, scheduler, config, and audit outputs" if support_active else "code exists but not started as a dedicated runtime worker",
     }
     status["19"] = {
         "state": "ACTIVE",

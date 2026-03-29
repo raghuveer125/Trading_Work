@@ -19,6 +19,7 @@ from bdts.runtime.pipeline_workers import (
     run_reconciliation_worker,
     run_risk_worker,
     run_strategy_worker,
+    run_support_worker,
     run_validation_worker,
 )
 
@@ -108,6 +109,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                     emit_output=False,
                 ),
             ),
+            BackgroundRunnerSpec(
+                name="layer13_support",
+                target=lambda stop_requested: run_support_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
         )
     if run_mode == "SIMULATION":
         return (
@@ -182,6 +190,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                     emit_output=False,
                 ),
             ),
+            BackgroundRunnerSpec(
+                name="layer13_support",
+                target=lambda stop_requested: run_support_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
         )
     return (
         BackgroundRunnerSpec(
@@ -250,6 +265,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
         BackgroundRunnerSpec(
             name="layer12_execution",
             target=lambda stop_requested: run_execution_worker(
+                stop_requested=stop_requested,
+                emit_output=False,
+            ),
+        ),
+        BackgroundRunnerSpec(
+            name="layer13_support",
+            target=lambda stop_requested: run_support_worker(
                 stop_requested=stop_requested,
                 emit_output=False,
             ),

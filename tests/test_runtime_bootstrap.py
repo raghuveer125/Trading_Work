@@ -48,7 +48,7 @@ def test_ensure_bootstrap_topics_creates_missing_topics():
 
 
 def test_layer_status_marks_watchlist_runner_active():
-    result = layer_status({"watchlist_ingestion": True, "layer2_validation": True, "layer4a_candles": True, "layer5_strategy": True, "layer6_lifecycle": True, "layer7_capital": True, "layer8_risk": True, "layer10_oms": True, "layer11_reconciliation": True, "layer12_execution": True})
+    result = layer_status({"watchlist_ingestion": True, "layer2_validation": True, "layer4a_candles": True, "layer5_strategy": True, "layer6_lifecycle": True, "layer7_capital": True, "layer8_risk": True, "layer10_oms": True, "layer11_reconciliation": True, "layer12_execution": True, "layer13_support": True})
     assert result["1"]["state"] == "ACTIVE"
     assert result["2"]["state"] == "ACTIVE"
     assert result["4"]["state"] == "ACTIVE"
@@ -59,6 +59,7 @@ def test_layer_status_marks_watchlist_runner_active():
     assert result["10"]["state"] == "ACTIVE"
     assert result["11"]["state"] == "ACTIVE"
     assert result["12"]["state"] == "ACTIVE"
+    assert result["13"]["state"] == "ACTIVE"
     assert result["20"]["state"] == "ACTIVE"
 
 
@@ -142,6 +143,7 @@ def test_build_validation_report_requires_full_chain_for_pass(monkeypatch):
                     "layer10_oms": True,
                     "layer11_reconciliation": True,
                     "layer12_execution": True,
+                    "layer13_support": True,
                 },
                 run_mode="REPLAY",
             ),

@@ -20,6 +20,7 @@ from bdts.reconciliation import ReconciliationPublisher, ReconciliationService, 
 from bdts.risk import RiskEngine, RiskPublisher, default_layer8_config
 from bdts.runtime.mode import current_run_mode
 from bdts.strategy import StrategyEngine, StrategySignalPublisher
+from bdts.support import SupportPublisher, SupportServicesHub
 from bdts.validation import SchemaValidationRouter
 
 
@@ -854,4 +855,111 @@ def run_reconciliation_worker(
         "processed": processed,
         "audits_published": audits_published,
         "breaches_published": breaches_published,
+    }
+
+
+def run_support_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    max_messages: int | None = None,
+    producer_factory: Callable[[dict[str, Any]], Any] = ConfluentKafkaProducer,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer13-support",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = producer_factory({"bootstrap.servers": bootstrap_servers})
+    publisher = SupportPublisher(producer)
+    hub = SupportServicesHub()
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    outputs_published = 0
+    idle_tick_sent = False
+    topic_mapping = {
+        "market.nifty50.risk.breach": "system_event",
+        "market.nifty50.reconciliation.breach": "system_event",
+        "system.alerts": "system_event",
+        "system.config.reload": "config_reload",
+    }
+    consumer.subscribe(list(topic_mapping))
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                if not idle_tick_sent:
+                    result = hub.process_event(
+                        {
+                            "stream": "scheduler_tick",
+                            "payload": {"timestamp": datetime.now(UTC).isoformat()},
+                        }
+                    )
+                    publisher.publish(result)
+                    outputs_published += (
+                        len(result.notifications)
+                        + len(result.scheduler_events)
+                        + len(result.config_events)
+                        + len(result.audit_logs)
+                    )
+                    idle_tick_sent = True
+                continue
+            if msg.error():
+                continue
+            payload = json.loads(msg.value().decode("utf-8"))
+            stream = topic_mapping.get(msg.topic(), "system_event")
+            event_payload = payload
+            if stream == "system_event":
+                severity = str(payload.get("severity", "")).upper()
+                if not severity:
+                    severity = "CRITICAL"
+                message = str(payload.get("message", "")).strip() or str(payload.get("issue_type", "system_event"))
+                event_payload = {
+                    "severity": severity,
+                    "message": message,
+                    "timestamp": payload.get("timestamp", datetime.now(UTC).isoformat()),
+                }
+            elif stream == "config_reload":
+                event_payload = {"config": payload.get("config", payload)}
+            result = hub.process_event({"stream": stream, "payload": event_payload})
+            publisher.publish(result)
+            outputs_published += (
+                len(result.notifications)
+                + len(result.scheduler_events)
+                + len(result.config_events)
+                + len(result.audit_logs)
+            )
+            processed += 1
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "worker": "layer13_support",
+                            "processed": processed,
+                            "outputs_published": outputs_published,
+                        }
+                    )
+                )
+            if max_messages is not None and processed >= max_messages:
+                break
+    finally:
+        consumer.close()
+        flush = getattr(producer, "flush", None)
+        if callable(flush):
+            flush()
+    return {
+        "ok": True,
+        "processed": processed,
+        "outputs_published": outputs_published,
     }
