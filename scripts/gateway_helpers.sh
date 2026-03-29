@@ -174,8 +174,8 @@ bdts_set_fyers_token() {
 
 bdts_auth_sync() {
   bdts_set_fyers_token "${1:-}" || return 1
-  bdts_stop_api >/dev/null 2>&1 || true
-  echo "Token synced and any old BDTS API process was stopped."
-  echo "Run: bdts_local_run"
+  echo "Token synced."
+  echo "If BDTS API is already running, stop that terminal with Ctrl+C first."
+  echo "Then run: bdts_local_run"
   echo "Then verify with: bdts_auth_health"
 }
