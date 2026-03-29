@@ -19,6 +19,7 @@ from bdts.runtime.pipeline_workers import (
     run_observability_worker,
     run_oms_worker,
     run_performance_worker,
+    run_recovery_worker,
     run_reconciliation_worker,
     run_risk_worker,
     run_strategy_worker,
@@ -115,6 +116,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
             BackgroundRunnerSpec(
                 name="layer13_support",
                 target=lambda stop_requested: run_support_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
+            BackgroundRunnerSpec(
+                name="layer14_recovery",
+                target=lambda stop_requested: run_recovery_worker(
                     stop_requested=stop_requested,
                     emit_output=False,
                 ),
@@ -222,6 +230,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                 ),
             ),
             BackgroundRunnerSpec(
+                name="layer14_recovery",
+                target=lambda stop_requested: run_recovery_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
+            BackgroundRunnerSpec(
                 name="layer16_compliance",
                 target=lambda stop_requested: run_compliance_worker(
                     stop_requested=stop_requested,
@@ -317,6 +332,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
         BackgroundRunnerSpec(
             name="layer13_support",
             target=lambda stop_requested: run_support_worker(
+                stop_requested=stop_requested,
+                emit_output=False,
+            ),
+        ),
+        BackgroundRunnerSpec(
+            name="layer14_recovery",
+            target=lambda stop_requested: run_recovery_worker(
                 stop_requested=stop_requested,
                 emit_output=False,
             ),

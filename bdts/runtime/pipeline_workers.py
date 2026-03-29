@@ -3,10 +3,12 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from hashlib import sha256
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from bdts.disaster import DisasterRecoveryPublisher, DisasterRecoveryService
 from dotenv import load_dotenv
 
 from bdts.capital import CapitalAllocator, CapitalPublisher, default_layer7_config
@@ -1264,6 +1266,118 @@ def run_compliance_worker(
         "reports_published": reports_published,
         "breaches_published": breaches_published,
         "exports_published": exports_published,
+    }
+
+
+def run_recovery_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    max_messages: int | None = None,
+    producer_factory: Callable[[dict[str, Any]], Any] = ConfluentKafkaProducer,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer14-recovery",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = producer_factory({"bootstrap.servers": bootstrap_servers})
+    publisher = DisasterRecoveryPublisher(producer)
+    service = DisasterRecoveryService()
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    outputs_published = 0
+    checkpoint_topics = {
+        "market.nifty50.orders.events": "oms",
+        "market.nifty50.execution.events": "execution",
+        "market.nifty50.reconciliation.audit": "reconciliation",
+        "system.audit.logs": "support",
+    }
+    consumer.subscribe([*checkpoint_topics.keys(), "market.nifty50.reconciliation.breach"])
+    startup_result = service.process_event(
+        {
+            "stream": "recovery_startup",
+            "payload": {"timestamp": datetime.now(UTC).isoformat()},
+        }
+    )
+    publisher.publish(startup_result)
+    outputs_published += len(startup_result.recovery_events) + len(startup_result.audit_events)
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                continue
+            if msg.error():
+                continue
+            payload = json.loads(msg.value().decode("utf-8"))
+            source_topic = msg.topic()
+            timestamp = payload.get("timestamp", datetime.now(UTC).isoformat())
+            if source_topic == "market.nifty50.reconciliation.breach":
+                severity = str(payload.get("severity", "HIGH")).upper()
+                command = "EMERGENCY_STOP" if severity in {"HIGH", "CRITICAL"} else "START_RECOVERY"
+                result = service.process_event(
+                    {
+                        "stream": "recovery_control",
+                        "payload": {
+                            "command": command,
+                            "timestamp": timestamp,
+                        },
+                    }
+                )
+            else:
+                partition_attr = getattr(msg, "partition", None)
+                partition = partition_attr() if callable(partition_attr) else 0
+                offset_attr = getattr(msg, "offset", None)
+                offset = offset_attr() if callable(offset_attr) else processed
+                state_hash = sha256(json.dumps(payload, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
+                result = service.process_event(
+                    {
+                        "stream": "checkpoint_update",
+                        "payload": {
+                            "service": checkpoint_topics[source_topic],
+                            "topic": source_topic,
+                            "partition": int(partition or 0),
+                            "offset": max(int(offset or 0), 0),
+                            "state_hash": state_hash,
+                            "timestamp": timestamp,
+                        },
+                    }
+                )
+            publisher.publish(result)
+            outputs_published += len(result.recovery_events) + len(result.audit_events)
+            processed += 1
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "worker": "layer14_recovery",
+                            "processed": processed,
+                            "outputs_published": outputs_published,
+                        }
+                    )
+                )
+            if max_messages is not None and processed >= max_messages:
+                break
+    finally:
+        consumer.close()
+        flush = getattr(producer, "flush", None)
+        if callable(flush):
+            flush()
+    return {
+        "ok": True,
+        "processed": processed,
+        "outputs_published": outputs_published,
     }
 
 

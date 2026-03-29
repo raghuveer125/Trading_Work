@@ -44,6 +44,7 @@ BOOTSTRAP_TOPICS: tuple[str, ...] = (
     "system.performance.summary",
     "system.performance.degradation",
     "system.recovery.events",
+    "system.recovery.audit",
     "system.security.audit",
 )
 
@@ -78,6 +79,8 @@ PIPELINE_TOPIC_ALIASES: dict[str, tuple[str, ...]] = {
     "compliance_export": ("system.compliance.audit_export",),
     "performance_summary": ("system.performance.summary",),
     "performance_degradation": ("system.performance.degradation",),
+    "recovery_events": ("system.recovery.events",),
+    "recovery_audit": ("system.recovery.audit",),
     "security_audit": ("system.security.audit", "system.auth.events"),
 }
 
@@ -93,6 +96,7 @@ LAYER_EVENT_MAP: dict[str, tuple[str, ...]] = {
     "11": ("reconciliation_breach",),
     "12": ("execution_events",),
     "13": ("notifications", "scheduler_events", "config_events", "audit_logs"),
+    "14": ("recovery_events", "recovery_audit"),
     "16": ("compliance_report", "compliance_breach", "compliance_export"),
     "17": ("metrics", "health", "alerts"),
     "18": ("performance_summary", "performance_degradation"),
@@ -103,6 +107,7 @@ LAYER_ERROR_TOPICS: dict[str, tuple[str, ...]] = {
     "2": ("rejected_ticks", "rejected_candles", "rejected_options"),
     "8": ("risk_breach",),
     "13": (),
+    "14": (),
     "17": ("alerts",),
     "16": ("compliance_breach",),
     "19": ("security_audit",),
@@ -262,7 +267,7 @@ def render_validation_summary(report: dict[str, Any]) -> str:
         f"  ticks={pipeline['ticks']['output_count']}, validated={pipeline['validated']['output_count']}, candles={pipeline['candles']['output_count']}, signals={pipeline['signals']['output_count']}, lifecycle={pipeline['lifecycle']['output_count']}, capital={pipeline['capital']['output_count']}, risk={pipeline['risk']['output_count']}, oms={pipeline['oms']['output_count']}",
         f"Errors: total={errors['total_errors']}",
     ]
-    for layer_id in ("1", "2", "4", "5", "6", "7", "8", "10", "11", "12", "13", "16", "17", "18", "19", "20"):
+    for layer_id in ("1", "2", "4", "5", "6", "7", "8", "10", "11", "12", "13", "14", "16", "17", "18", "19", "20"):
         layer = report["layers"].get(layer_id)
         if layer is None:
             continue
@@ -455,6 +460,7 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     reconciliation_active = bool(background_runners.get("layer11_reconciliation"))
     execution_active = bool(background_runners.get("layer12_execution"))
     support_active = bool(background_runners.get("layer13_support"))
+    recovery_active = bool(background_runners.get("layer14_recovery"))
     compliance_active = bool(background_runners.get("layer16_compliance"))
     observability_active = bool(background_runners.get("layer17_observability"))
     performance_active = bool(background_runners.get("layer18_performance"))
@@ -518,6 +524,10 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     status["13"] = {
         "state": "ACTIVE" if support_active else "IMPLEMENTED_ONLY",
         "note": "support worker consuming system events and publishing notifications, scheduler, config, and audit outputs" if support_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["14"] = {
+        "state": "ACTIVE" if recovery_active else "IMPLEMENTED_ONLY",
+        "note": "recovery worker checkpointing runtime state and publishing startup recovery summaries" if recovery_active else "code exists but not started as a dedicated runtime worker",
     }
     status["16"] = {
         "state": "ACTIVE" if compliance_active else "IMPLEMENTED_ONLY",
