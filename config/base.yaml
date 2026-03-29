@@ -103,6 +103,9 @@ kafka:
     system_compliance_daily_report: "system.compliance.daily_report"
     system_compliance_breach: "system.compliance.breach"
     system_compliance_audit_export: "system.compliance.audit_export"
+    system_observability_metrics: "system.observability.metrics"
+    system_observability_health: "system.observability.health"
+    system_observability_alerts: "system.observability.alerts"
 
 redis:
   host: "localhost"

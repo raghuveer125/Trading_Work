@@ -443,7 +443,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 14 | Disaster Recovery | 4 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic recovery service completed with checkpoint persistence, replay dedupe, emergency stop/resume controls, startup recovery summaries, and recovery event/audit publishers (212/212 tests passing). |
 | 15 | Security Layer | 4 | ✅ DONE | 2026-03-28 | 2026-03-29 | Layer 15 integration completed: trust-boundary auth gates, RBAC/action authorization, service auth checks, security audit publisher, and config-reloadable policy enforcement (217/217 tests passing). |
 | 16 | Compliance / Reporting | 5 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic compliance/reporting implemented: daily reports, immutable audit exports, config-driven breach detection, and compliance publisher contracts (235/235 tests passing). |
-| 17 | Observability | 5 | ⬜ NOT STARTED | — | — | — |
+| 17 | Observability | 5 | ✅ DONE | 2026-03-29 | 2026-03-29 | Observability stack completed: metrics aggregation, health-state model, severity alerts with dedupe/throttle, and observability publisher contracts (240/240 tests passing). |
 | 18 | Model / Strategy Performance Tracker | 5 | ⬜ NOT STARTED | — | — | — |
 | 19 | Auth Layer (Fyers) | 5 | ⬜ NOT STARTED | — | — | — |
 | 20 | API Gateway + Frontend | 6 | ⬜ NOT STARTED | — | — | — |
@@ -1297,6 +1297,44 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 17 Detail — Observability ✅
+
+**Completed in this slice**
+- [x] Added canonical Layer 17 observability service (`ObservabilityService`)
+- [x] Added runtime config manager + validation (`ObservabilityConfigManager`)
+- [x] Added metrics aggregation contracts:
+  - [x] latency avg (`latency_avg_ms`)
+  - [x] throughput (`throughput_per_sec`)
+  - [x] error rate (`error_rate`)
+  - [x] queue lag (`queue_lag`, `queue_lag_max`)
+  - [x] per-layer counters (`events_total`, `errors_total`)
+- [x] Added health-state model:
+  - [x] `HEALTHY`
+  - [x] `DEGRADED`
+  - [x] `DOWN`
+  - [x] heartbeat staleness checks + dependency status integration
+- [x] Added alert engine with severity + controls:
+  - [x] `INFO`, `WARNING`, `CRITICAL`
+  - [x] metric-threshold alerts (error-rate, queue-lag)
+  - [x] health-status alerts (degraded/down)
+  - [x] dedupe + throttle behavior
+- [x] Added canonical Layer 17 publisher (`ObservabilityPublisher`) with strict outputs:
+  - [x] `system.observability.metrics`
+  - [x] `system.observability.health`
+  - [x] `system.observability.alerts`
+- [x] Added canonical Layer 17 tests (`tests/test_layer17_observability.py`)
+
+**Tests**
+- [x] Layer 17 tests: 5/5 passing
+- [x] Full regression suite: 240/240 passing after Layer 17 completion
+
+**DONE Criteria** ✅
+- [x] Metrics, health, and alerts are deterministic and replay-safe
+- [x] Alert noise is controlled using dedupe/throttle rules
+- [x] Observability remains decoupled from strategy/risk/order logic
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1355,6 +1393,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 1 completed with self-healing Fyers ingestion (auth refresh, retry/backoff, normalized tick + heartbeat publish) | Closes live-connectivity gaps while keeping ingestion autonomous and resilient to transient network/auth failures before Layer 2 validation and Layer 3 transport. |
 | 2026-03-29 | Layer 2 completed with strict schema contracts and per-type dead-letter routing | Prevents silent data-shape drift by enforcing deterministic validation and standardized reject events before downstream feature/signal layers consume data. |
 | 2026-03-29 | Layer 16 implemented as deterministic compliance/reporting with immutable daily finalization | Ensures regulator/review-ready auditability by separating read/process/report controls from trading logic and enforcing repeatable breach/report outcomes. |
+| 2026-03-29 | Layer 17 implemented with metric aggregation + health-state + alert dedupe/throttle controls | Improves production operability by surfacing latency/throughput/error/lag and reducing alert fatigue while keeping observability deterministic and decoupled. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
