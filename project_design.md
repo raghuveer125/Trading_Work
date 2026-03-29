@@ -437,7 +437,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 8 | Risk Engine | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Multi-level pre-trade risk validation completed: signal/strategy/portfolio checks, overlap guards, volatility gating, kill switch, and strict pass/fail topic contracts (179/179 tests passing). |
 | 9 | Paper → Live Graduation Gate | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Per-strategy/variant graduation state machine completed with PAPER/CANDIDATE/LIVE/SUSPENDED states, stability windows, shadow-pass requirement, regression rollback/suspend logic, and lifecycle/audit publishers (184/184 tests passing). |
 | 10 | Order Management System (OMS) | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic OMS implemented with intent translation, strict order state machine, idempotency/replay safety, position netting, and order/position event publishers (190/190 tests passing). |
-| 11 | Reconciliation Service | 3 | ⬜ NOT STARTED | — | — | — |
+| 11 | Reconciliation Service | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Continuous reconciliation completed with truth hierarchy, grace-window checks, idempotent auto-corrections, drift thresholds, and reconciliation audit/breach publishers (195/195 tests passing). |
 | 12 | Execution Service | 3 | ⬜ NOT STARTED | — | — | — |
 | 13 | Support Services | 4 | ⬜ NOT STARTED | — | — | Config service belongs here architecturally. |
 | 14 | Disaster Recovery | 4 | ⬜ NOT STARTED | — | — | — |
@@ -1050,6 +1050,41 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 11 Detail — Reconciliation Service ✅
+
+**Completed in this slice**
+- [x] Added canonical reconciliation engine (`ReconciliationService`)
+- [x] Added runtime config manager + validation (`ReconciliationConfigManager`)
+- [x] Added explicit source-of-truth hierarchy:
+  - [x] order intent/creation -> OMS truth
+  - [x] fills/executions -> broker truth
+  - [x] positions -> broker preferred (OMS aligned)
+- [x] Added reconciliation grace window to avoid in-flight false positives
+- [x] Added reconciliation types:
+  - [x] order reconciliation (ghost/unknown/status/fill mismatch)
+  - [x] execution reconciliation (missing fill handling)
+  - [x] position reconciliation (qty/avg-price/PnL drift)
+- [x] Added idempotent auto-corrections for safe mismatches:
+  - [x] status sync
+  - [x] missing fill sync
+  - [x] position sync to broker-preferred state
+- [x] Added drift thresholds (warn vs breach severity)
+- [x] Added canonical publisher (`ReconciliationPublisher`) with strict outputs:
+  - [x] `market.<index>.reconciliation.audit`
+  - [x] `market.<index>.reconciliation.breach`
+- [x] Added canonical Layer 11 tests (`tests/test_layer11_reconciliation.py`)
+
+**Tests**
+- [x] Layer 11 tests: 5/5 passing
+- [x] Full regression suite: 195/195 passing after Layer 11 completion
+
+**DONE Criteria** ✅
+- [x] Reconciliation is deterministic and replay-safe
+- [x] Safe mismatches auto-correct exactly once (idempotent)
+- [x] Unsafe mismatches escalate with explicit breach events
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1100,6 +1135,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 8 enforces multi-level pre-trade risk with kill switch and volatility guards | Separates “should trade at all” from sizing, preventing stale/high-risk/overlap trades from reaching execution path. |
 | 2026-03-29 | Layer 9 implemented as per-strategy/variant graduation state machine | Prevents premature live promotion by requiring sustained stability and supports automatic live regression rollback/suspend governance. |
 | 2026-03-29 | Layer 10 OMS enforces idempotent intent translation with strict state transitions | Keeps order/position state deterministic and replay-safe while separating OMS state logic from downstream broker execution adapters. |
+| 2026-03-29 | Layer 11 reconciliation uses broker-preferred execution/position truth with idempotent sync | Detects and safely corrects state drift while escalating high-risk mismatches (unknown orders, major drifts) without creating correction loops. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
