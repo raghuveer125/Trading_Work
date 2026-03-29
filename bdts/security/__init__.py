@@ -22,6 +22,7 @@ Exceptions:
 from bdts.security.credential_filter import CredentialFilter, mask_secrets
 from bdts.security.exceptions import (
     AuthenticationError,
+    AuthorizationError,
     IPBlockedError,
     RateLimitError,
     SecurityError,
@@ -30,6 +31,14 @@ from bdts.security.exceptions import (
 )
 from bdts.security.ip_whitelist import IPWhitelist
 from bdts.security.jwt_service import JWTService
+from bdts.security.layer import (
+    SecurityConfig,
+    SecurityConfigManager,
+    SecurityDecision,
+    SecurityLayer,
+    default_layer15_config,
+)
+from bdts.security.publisher import SecurityAuditPublisher
 from bdts.security.rate_limiter import RateLimiter
 from bdts.security.service_auth import ServiceAuthToken
 
@@ -40,10 +49,17 @@ __all__ = [
     "RateLimiter",
     "CredentialFilter",
     "ServiceAuthToken",
+    "SecurityLayer",
+    "SecurityAuditPublisher",
+    "SecurityConfig",
+    "SecurityConfigManager",
+    "SecurityDecision",
+    "default_layer15_config",
     "mask_secrets",
     # Exceptions
     "SecurityError",
     "AuthenticationError",
+    "AuthorizationError",
     "TokenExpiredError",
     "IPBlockedError",
     "RateLimitError",

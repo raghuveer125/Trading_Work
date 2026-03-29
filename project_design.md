@@ -441,7 +441,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 12 | Execution Service | 3 | ✅ DONE | 2026-03-29 | 2026-03-29 | Unified paper/live execution service completed with retry-safe adapter dispatch, callback handling, and deterministic execution/broker event publishing back to OMS and reconciliation streams (202/202 tests passing). |
 | 13 | Support Services | 4 | ✅ DONE | 2026-03-29 | 2026-03-29 | Event-driven support services completed: severity-aware notifications, IST scheduler, safe runtime config reload, immutable append-only audit, and system.* topic publishers (207/207 tests passing). |
 | 14 | Disaster Recovery | 4 | ✅ DONE | 2026-03-29 | 2026-03-29 | Deterministic recovery service completed with checkpoint persistence, replay dedupe, emergency stop/resume controls, startup recovery summaries, and recovery event/audit publishers (212/212 tests passing). |
-| 15 | Security Layer | 4 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Core primitives done early in Foundation F2; layer integration still pending. |
+| 15 | Security Layer | 4 | ✅ DONE | 2026-03-28 | 2026-03-29 | Layer 15 integration completed: trust-boundary auth gates, RBAC/action authorization, service auth checks, security audit publisher, and config-reloadable policy enforcement (217/217 tests passing). |
 | 16 | Compliance / Reporting | 5 | ⬜ NOT STARTED | — | — | — |
 | 17 | Observability | 5 | ⬜ NOT STARTED | — | — | — |
 | 18 | Model / Strategy Performance Tracker | 5 | ⬜ NOT STARTED | — | — | — |
@@ -515,12 +515,12 @@ Architectural ownership: primarily Layer 13 Support Services, with general boots
 - [x] Tampered service token raises `AuthenticationError`
 
 **DONE Criteria** ✅
-> Security primitives are implemented and tested. Full canonical Layer 15 will be marked DONE only after these primitives are integrated into the API gateway and service boundaries.
+> Security primitives were implemented early, then fully integrated into canonical Layer 15 service/API boundaries on 2026-03-29.
 
 **Notes:** This is not canonical Layer 2.
 These components belong to canonical Layer 15 Security, but were implemented early as a foundation milestone.
 SSL/TLS enforced at infrastructure level (nginx/load balancer) — not application code.
-Audit log entries for auth events will be wired in Layer 13 (Support Services / Audit Service).
+Security audit events are now emitted via canonical Layer 15 publisher contract (`system.security.audit`).
 
 ---
 
@@ -1195,6 +1195,35 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 15 Detail — Security Layer ✅
+
+**Tasks**
+- [x] Added canonical Layer 15 security orchestration (`SecurityLayer`)
+  - [x] external boundary auth flow: JWT verify + IP whitelist + per-IP rate-limit + RBAC/action checks
+  - [x] internal boundary auth flow: service-token verify + action authorization
+  - [x] explicit trust-boundary toggles:
+    - [x] `external_enforce_ip_whitelist`
+    - [x] `internal_require_service_token`
+- [x] Added config-reloadable Layer 15 policy manager:
+  - [x] schema validation for role/action matrix
+  - [x] runtime versioned reload (`config_version`) without process restart
+- [x] Added canonical authorization exception (`AuthorizationError`) for role/action denials
+- [x] Added canonical Layer 15 security publisher (`SecurityAuditPublisher`) with strict output:
+  - [x] `system.security.audit`
+- [x] Exported Layer 15 API in `bdts.security`
+- [x] Added canonical Layer 15 tests (`tests/test_layer15_security_integration.py`)
+
+**Tests**
+- [x] Layer 15 tests: 5/5 passing
+- [x] Full regression suite: 217/217 passing after Layer 15 completion
+
+**DONE Criteria** ✅
+- [x] External entry points enforce authentication + authorization + edge safety controls
+- [x] Internal service boundaries enforce lightweight authenticated calls
+- [x] Security decisions are auditable with correlation id and deterministic reason mapping
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1249,6 +1278,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 12 executes through a unified paper/live adapter with deterministic callbacks | Preserves a single execution contract across modes and ensures retry/callback behavior is auditable without polluting OMS with broker logic. |
 | 2026-03-29 | Layer 13 support services enforce event-driven ops with immutable audit and safe config reload | Improves live operability by making notifications/scheduling/config/audit decoupled, controllable, and failure-resilient. |
 | 2026-03-29 | Layer 14 recovery enforces checkpoint monotonicity and replay dedupe with emergency controls | Ensures restart safety by preventing duplicate actions while preserving deterministic recovery state reconstruction. |
+| 2026-03-29 | Layer 15 integrated as trust-boundary security orchestration with RBAC and audit events | Enforces consistent authN/authZ across external/internal boundaries while keeping checks deterministic, reloadable, and traceable via `system.security.audit`. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |

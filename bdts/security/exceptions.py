@@ -43,3 +43,12 @@ class ServiceTokenError(AuthenticationError):
 
     def __init__(self, reason: str = "invalid service token") -> None:
         super().__init__(reason=reason)
+
+
+class AuthorizationError(SecurityError):
+    """Raised when an authenticated role is not allowed for an action."""
+
+    def __init__(self, action: str, role: str) -> None:
+        super().__init__(f"Access denied for role '{role}' on action '{action}'")
+        self.action = action
+        self.role = role
