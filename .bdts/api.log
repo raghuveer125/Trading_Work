@@ -1,0 +1,248 @@
+INFO:     Started server process [43119]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:62907 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62908 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62914 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62915 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62916 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62924 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62925 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62926 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [43119]
+INFO:     Started server process [44584]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:63185 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63187 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63190 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63191 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63192 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63201 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63202 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63203 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [45012]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:63241 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63242 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63247 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63248 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63249 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63261 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63262 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63263 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [45702]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:63332 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63333 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63339 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63340 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63341 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63350 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63351 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63352 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [45702]
+INFO:     Started server process [46823]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:63540 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63541 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63546 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63547 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63548 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63557 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63558 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63559 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [47271]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:63606 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63608 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63613 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63614 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63615 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63622 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63623 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63624 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [49215]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:63735 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63736 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63740 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63741 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63742 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63753 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63754 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63755 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [51351]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:63913 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63914 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63918 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63919 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63920 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63933 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63934 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63935 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [88020]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:49801 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49808 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49822 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49823 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49824 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49833 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49834 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49835 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [88557]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:49893 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49894 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49898 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49899 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49900 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49913 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49914 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49915 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [89918]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:50016 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50017 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50026 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50027 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50028 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50039 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50040 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50041 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [90498]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:50107 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50108 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50113 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50117 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50118 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50130 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50131 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50132 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [91051]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:50202 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50203 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50212 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50213 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50214 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50225 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50226 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50227 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [92223]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:50319 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50320 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50328 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50329 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50330 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50341 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50342 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50343 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [93575]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:50453 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50454 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50462 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50463 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50464 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50476 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50477 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50478 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [95016]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:50595 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50606 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50611 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50612 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50613 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50629 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50630 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50631 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [96410]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:50756 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50757 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50778 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50779 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50780 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50792 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50794 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50795 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [97618]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:50897 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50910 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50920 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50921 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50922 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50936 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50937 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50938 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [99360]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:51101 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51102 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51113 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51114 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51115 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51128 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51129 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51130 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     Started server process [1681]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:51304 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51305 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51317 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51318 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51319 - "GET /api/v1/system/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51336 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51337 - "GET /health/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51338 - "GET /api/v1/system/status HTTP/1.1" 200 OK
