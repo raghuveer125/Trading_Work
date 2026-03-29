@@ -124,6 +124,15 @@ cmd_run() {
   cmd_up
   cmd_preflight || true
 
+  if port_open 8000; then
+    local health
+    health="$(curl -s http://127.0.0.1:8000/health || true)"
+    if [[ "$health" == *'"status":"ok"'* ]]; then
+      echo "API already running on 127.0.0.1:8000. Skipping second start."
+      return 0
+    fi
+  fi
+
   cd "$ROOT_DIR"
   source .venv/bin/activate
   set -a
@@ -145,4 +154,3 @@ main() {
 }
 
 main "$@"
-
