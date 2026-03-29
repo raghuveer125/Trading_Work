@@ -1375,6 +1375,7 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 **Completed in this slice**
 - [x] Added canonical Layer 20 FastAPI app factory (`create_app`) in `bdts.api`
+- [x] Added canonical runtime entrypoint (`python -m bdts.main`) for `make paper` / `make live`
 - [x] Added external API security enforcement:
   - [x] JWT bearer authentication
   - [x] Layer 15 RBAC action checks (`VIEW_DASHBOARD`, `VIEW_METRICS`, `LIFECYCLE_CONTROL`)
@@ -1392,10 +1393,12 @@ Transform raw tick streams into continuous event-time candles and config-driven 
   - [x] `GET /ws/live?token=<jwt>`
   - [x] initial snapshot payload + ping/pong
 - [x] Added canonical Layer 20 tests (`tests/test_layer20_api_gateway.py`)
+- [x] Added runtime entrypoint tests (`tests/test_main_entrypoint.py`)
 
 **Tests**
 - [x] Layer 20 tests: 5/5 passing
-- [x] Full regression suite: 256/256 passing after Layer 20 completion
+- [x] Runtime entrypoint tests: 2/2 passing
+- [x] Full regression suite: 258/258 passing after Layer 20 runtime completion
 
 **DONE Criteria** ✅
 - [x] One secure gateway surface exists for operator/dashboard access
@@ -1466,6 +1469,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 18 implemented with per-strategy daily scoring + config-driven degradation alerts | Enables continuous strategy quality governance by detecting performance drift early without coupling tracker logic to execution/risk decisions. |
 | 2026-03-29 | Layer 19 implemented with auth lifecycle + Redis token-store contract + 08:50 IST pre-market trigger | Ensures broker token continuity and explicit halt-on-invalid behavior so market connectivity failures become deterministic, observable, and recoverable. |
 | 2026-03-29 | Layer 20 implemented as JWT/RBAC-protected FastAPI gateway with live WebSocket contract | Provides a single secure operator interface surface while preserving strict separation from core strategy/risk/execution business logic. |
+| 2026-03-29 | Added canonical runtime entrypoint (`python -m bdts.main`) for make-based startup | Closes operational gap so non-programmer usage can start paper/live mode with one command while preserving env/config/secrets startup guards. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
