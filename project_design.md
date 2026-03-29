@@ -426,7 +426,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | F1 | Foundation: Project Structure + Config Service | 0 | ✅ DONE | 2026-03-27 | 2026-03-27 | 42/42 tests pass. Supports canonical Layer 13 and general startup safety. |
 | F2 | Foundation: Early Security Primitives | 0 | ✅ DONE | 2026-03-28 | 2026-03-28 | 83/83 tests pass. Canonically belongs to Layer 15 Security. |
 | 1 | Data Ingestion Service | 1 | ✅ DONE | 2026-03-28 | 2026-03-29 | Layer 1 completed with concrete live Fyers connector, self-healing tick ingestion engine, history fetcher batch path, and retry/backoff + provider error mapping (225/225 tests passing). |
-| 2 | Data Validation Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | ValidationService integrated into ingestion pipeline (schema/zero-price/stale checks active before publish). |
+| 2 | Data Validation Service | 1 | ✅ DONE | 2026-03-28 | 2026-03-29 | Layer 2 completed with strict schema contracts (tick/candle/option_chain), deterministic error codes, and structured per-type validated/rejected topic routing (229/229 tests passing). |
 | 3 | Message Bus (Kafka) | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Producer contract + key strategy + retry/idempotency + consumer contract tests completed (120/120 tests passing). |
 | 4a | Candle Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Candle/indicator engine, auto-heal, 5m rollup, warmup-safe features, and publisher contract completed (136/136 tests passing). |
 | 4b | OI Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | PCR/MaxPain/OI metrics + internal Greeks + 1m dedupe/state + quality flags + publisher contract implemented (142/142 tests passing). |
@@ -594,7 +594,7 @@ Security audit events are now emitted via canonical Layer 15 publisher contract 
 
 ---
 
-## Layer 2 Detail — Data Validation Service (In Progress)
+## Layer 2 Detail — Data Validation Service ✅
 
 **Completed in this slice**
 - [x] Added `ValidationService` for canonical Layer 2 validation pipeline
@@ -606,14 +606,39 @@ Security audit events are now emitted via canonical Layer 15 publisher contract 
 - [x] Added Greek sanity checks (`delta`, `gamma`, `theta`, `vega`) with configurable thresholds
 - [x] Added validation package exports in `bdts.validation`
 - [x] Added canonical Layer 2 test suite (`tests/test_canonical_layer2_validation.py`)
+- [x] Added strict schema contracts for ingestion payload variants:
+  - [x] tick schema
+  - [x] candle schema
+  - [x] option-chain schema
+- [x] Added deterministic standardized validation error codes:
+  - [x] `MISSING_FIELD`
+  - [x] `INVALID_TYPE`
+  - [x] `INVALID_VALUE`
+  - [x] `STALE_DATA`
+- [x] Added structured reject-event builder contract:
+  - [x] `timestamp`
+  - [x] `payload_type`
+  - [x] `original_payload`
+  - [x] `error_code`
+  - [x] `error_message`
+  - [x] `source`
+- [x] Added Layer 2 schema router (`SchemaValidationRouter`) for topic routing:
+  - [x] `market.validated.ticks`
+  - [x] `market.validated.candles`
+  - [x] `market.validated.options`
+  - [x] `market.rejected.ticks`
+  - [x] `market.rejected.candles`
+  - [x] `market.rejected.options`
 
 **Tests**
 - [x] Canonical Layer 2 validation tests: 15/15 passing
-- [x] Full regression suite: 112/112 passing after Layer 2 Greek sanity checks
+- [x] Layer 2 strict schema + reject-flow tests: 4/4 passing (`tests/test_layer2_schema_reject_flow.py`)
+- [x] Full regression suite: 229/229 passing after Layer 2 completion
 
-**Pending to mark Layer 2 DONE**
-- [ ] Define and enforce exact input schema contract for all ingestion payload variants
-- [ ] Add structured reject event mapping for downstream `market.validated.*` / dead-letter flow
+**DONE Criteria** ✅
+- [x] Exact schema contracts enforced for supported ingestion payload types
+- [x] Structured reject/dead-letter flow implemented with deterministic reasons
+- [x] Validation behavior is deterministic (same input -> same output)
 
 ---
 
@@ -1291,6 +1316,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 14 recovery enforces checkpoint monotonicity and replay dedupe with emergency controls | Ensures restart safety by preventing duplicate actions while preserving deterministic recovery state reconstruction. |
 | 2026-03-29 | Layer 15 integrated as trust-boundary security orchestration with RBAC and audit events | Enforces consistent authN/authZ across external/internal boundaries while keeping checks deterministic, reloadable, and traceable via `system.security.audit`. |
 | 2026-03-29 | Layer 1 completed with self-healing Fyers ingestion (auth refresh, retry/backoff, normalized tick + heartbeat publish) | Closes live-connectivity gaps while keeping ingestion autonomous and resilient to transient network/auth failures before Layer 2 validation and Layer 3 transport. |
+| 2026-03-29 | Layer 2 completed with strict schema contracts and per-type dead-letter routing | Prevents silent data-shape drift by enforcing deterministic validation and standardized reject events before downstream feature/signal layers consume data. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import fields, is_dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Mapping
 
 from bdts.ingestion.models import (
     FuturesSnapshot,
@@ -73,6 +73,293 @@ class ValidationService:
             payload_type=type(payload).__name__,
             payload=payload,
         )
+
+    def validate_payload_schema(
+        self,
+        payload_type: str,
+        payload: Mapping[str, Any],
+        now: datetime | None = None,
+    ) -> ValidationReport:
+        """
+        Strict schema validation for external ingestion payload contracts.
+
+        Supported payload types:
+        - tick
+        - candle
+        - option_chain
+        """
+        timestamp_now = now or datetime.now(timezone.utc)
+        issues: list[ValidationIssue] = []
+        normalized_type = payload_type.strip().lower()
+
+        if not isinstance(payload, Mapping):
+            issues.append(
+                ValidationIssue(
+                    code="INVALID_TYPE",
+                    field="payload",
+                    message="payload must be a mapping/object",
+                )
+            )
+            return ValidationReport(
+                passed=False,
+                issues=tuple(issues),
+                validated_at=timestamp_now,
+                payload_type=normalized_type,
+                payload=payload,
+            )
+
+        schema = self._schema_for_payload_type(normalized_type)
+        if schema is None:
+            issues.append(
+                ValidationIssue(
+                    code="INVALID_VALUE",
+                    field="payload_type",
+                    message=f"unsupported payload type '{payload_type}'",
+                )
+            )
+            return ValidationReport(
+                passed=False,
+                issues=tuple(issues),
+                validated_at=timestamp_now,
+                payload_type=normalized_type,
+                payload=payload,
+            )
+
+        issues.extend(self._validate_required_fields(payload, schema["required"]))
+        issues.extend(self._validate_field_types(payload, schema["types"]))
+        issues.extend(self._validate_field_values(normalized_type, payload))
+        issues.extend(self._validate_payload_freshness(payload, timestamp_now))
+
+        return ValidationReport(
+            passed=len(issues) == 0,
+            issues=tuple(issues),
+            validated_at=timestamp_now,
+            payload_type=normalized_type,
+            payload=dict(payload),
+        )
+
+    def build_reject_event(
+        self,
+        payload_type: str,
+        payload: Mapping[str, Any],
+        report: ValidationReport,
+        source: str = "unknown",
+    ) -> dict[str, Any]:
+        issue = report.issues[0] if report.issues else ValidationIssue(
+            code="INVALID_VALUE",
+            field="payload",
+            message="validation failed",
+        )
+        return {
+            "timestamp": int((report.validated_at or datetime.now(timezone.utc)).timestamp()),
+            "payload_type": payload_type,
+            "original_payload": dict(payload),
+            "error_code": issue.code,
+            "error_message": issue.message,
+            "source": source,
+        }
+
+    def _schema_for_payload_type(self, payload_type: str) -> dict[str, Any] | None:
+        if payload_type == "tick":
+            return {
+                "required": ("timestamp", "symbol", "ltp", "volume", "source"),
+                "types": {
+                    "timestamp": (int, float),
+                    "symbol": (str,),
+                    "ltp": (int, float),
+                    "volume": (int, float),
+                    "bid": (int, float),
+                    "ask": (int, float),
+                    "source": (str,),
+                },
+            }
+        if payload_type == "candle":
+            return {
+                "required": ("timestamp", "symbol", "interval", "open", "high", "low", "close", "volume", "source"),
+                "types": {
+                    "timestamp": (int, float),
+                    "symbol": (str,),
+                    "interval": (str,),
+                    "open": (int, float),
+                    "high": (int, float),
+                    "low": (int, float),
+                    "close": (int, float),
+                    "volume": (int, float),
+                    "source": (str,),
+                },
+            }
+        if payload_type == "option_chain":
+            return {
+                "required": ("timestamp", "index", "expiry", "strike", "option_type", "ltp", "oi", "oi_change", "volume"),
+                "types": {
+                    "timestamp": (int, float),
+                    "index": (str,),
+                    "expiry": (str,),
+                    "strike": (int, float),
+                    "option_type": (str,),
+                    "ltp": (int, float),
+                    "oi": (int,),
+                    "oi_change": (int,),
+                    "volume": (int,),
+                },
+            }
+        return None
+
+    def _validate_required_fields(
+        self,
+        payload: Mapping[str, Any],
+        required_fields: tuple[str, ...],
+    ) -> list[ValidationIssue]:
+        issues: list[ValidationIssue] = []
+        for field_name in required_fields:
+            if field_name not in payload:
+                issues.append(
+                    ValidationIssue(
+                        code="MISSING_FIELD",
+                        field=field_name,
+                        message=f"required field '{field_name}' is missing",
+                    )
+                )
+                continue
+            value = payload.get(field_name)
+            if value is None:
+                issues.append(
+                    ValidationIssue(
+                        code="MISSING_FIELD",
+                        field=field_name,
+                        message=f"required field '{field_name}' is null",
+                    )
+                )
+                continue
+            if isinstance(value, str) and not value.strip():
+                issues.append(
+                    ValidationIssue(
+                        code="MISSING_FIELD",
+                        field=field_name,
+                        message=f"required field '{field_name}' is blank",
+                    )
+                )
+        return issues
+
+    def _validate_field_types(
+        self,
+        payload: Mapping[str, Any],
+        expected_types: dict[str, tuple[type, ...]],
+    ) -> list[ValidationIssue]:
+        issues: list[ValidationIssue] = []
+        for field_name, valid_types in expected_types.items():
+            if field_name not in payload:
+                continue
+            value = payload[field_name]
+            if value is None:
+                continue
+            if not isinstance(value, valid_types):
+                expected = ", ".join(t.__name__ for t in valid_types)
+                issues.append(
+                    ValidationIssue(
+                        code="INVALID_TYPE",
+                        field=field_name,
+                        message=f"field '{field_name}' must be of type: {expected}",
+                    )
+                )
+        return issues
+
+    def _validate_field_values(
+        self,
+        payload_type: str,
+        payload: Mapping[str, Any],
+    ) -> list[ValidationIssue]:
+        issues: list[ValidationIssue] = []
+        if payload_type == "tick":
+            if "ltp" in payload and float(payload["ltp"]) <= 0:
+                issues.append(ValidationIssue(code="INVALID_VALUE", field="ltp", message="ltp must be > 0"))
+            if "volume" in payload and float(payload["volume"]) < 0:
+                issues.append(ValidationIssue(code="INVALID_VALUE", field="volume", message="volume must be >= 0"))
+            if "bid" in payload and float(payload["bid"]) < 0:
+                issues.append(ValidationIssue(code="INVALID_VALUE", field="bid", message="bid must be >= 0"))
+            if "ask" in payload and float(payload["ask"]) < 0:
+                issues.append(ValidationIssue(code="INVALID_VALUE", field="ask", message="ask must be >= 0"))
+        elif payload_type == "candle":
+            for field_name in ("open", "high", "low", "close"):
+                if field_name in payload and float(payload[field_name]) <= 0:
+                    issues.append(
+                        ValidationIssue(
+                            code="INVALID_VALUE",
+                            field=field_name,
+                            message=f"{field_name} must be > 0",
+                        )
+                    )
+            if "volume" in payload and float(payload["volume"]) < 0:
+                issues.append(ValidationIssue(code="INVALID_VALUE", field="volume", message="volume must be >= 0"))
+            allowed_intervals = {"1m", "3m", "5m", "15m"}
+            interval = str(payload.get("interval", "")).lower()
+            if interval and interval not in allowed_intervals:
+                issues.append(
+                    ValidationIssue(
+                        code="INVALID_VALUE",
+                        field="interval",
+                        message=f"interval must be one of {sorted(allowed_intervals)}",
+                    )
+                )
+        elif payload_type == "option_chain":
+            if "strike" in payload and float(payload["strike"]) <= 0:
+                issues.append(ValidationIssue(code="INVALID_VALUE", field="strike", message="strike must be > 0"))
+            if "ltp" in payload and float(payload["ltp"]) <= 0:
+                issues.append(ValidationIssue(code="INVALID_VALUE", field="ltp", message="ltp must be > 0"))
+            if "oi" in payload and int(payload["oi"]) < 0:
+                issues.append(ValidationIssue(code="INVALID_VALUE", field="oi", message="oi must be >= 0"))
+            if "volume" in payload and int(payload["volume"]) < 0:
+                issues.append(ValidationIssue(code="INVALID_VALUE", field="volume", message="volume must be >= 0"))
+            option_type = str(payload.get("option_type", "")).upper()
+            if option_type and option_type not in {"CE", "PE"}:
+                issues.append(
+                    ValidationIssue(
+                        code="INVALID_VALUE",
+                        field="option_type",
+                        message="option_type must be CE or PE",
+                    )
+                )
+        return issues
+
+    def _validate_payload_freshness(self, payload: Mapping[str, Any], now: datetime) -> list[ValidationIssue]:
+        raw_ts = payload.get("timestamp")
+        if raw_ts is None:
+            return []
+        try:
+            if isinstance(raw_ts, (int, float)):
+                ts_val = float(raw_ts)
+                ts_val = ts_val / 1000.0 if ts_val > 10_000_000_000 else ts_val
+                ts = datetime.fromtimestamp(ts_val, tz=timezone.utc)
+            elif isinstance(raw_ts, str):
+                ts = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+            elif isinstance(raw_ts, datetime):
+                ts = raw_ts if raw_ts.tzinfo else raw_ts.replace(tzinfo=timezone.utc)
+            else:
+                return [
+                    ValidationIssue(
+                        code="INVALID_TYPE",
+                        field="timestamp",
+                        message="timestamp must be epoch seconds/ms, ISO string, or datetime",
+                    )
+                ]
+        except Exception:
+            return [
+                ValidationIssue(
+                    code="INVALID_VALUE",
+                    field="timestamp",
+                    message="timestamp parsing failed",
+                )
+            ]
+
+        if now - ts > self._max_staleness:
+            return [
+                ValidationIssue(
+                    code="STALE_DATA",
+                    field="timestamp",
+                    message=f"payload older than {int(self._max_staleness.total_seconds())}s",
+                )
+            ]
+        return []
 
     def _validate_schema(self, payload: Any) -> list[ValidationIssue]:
         if not is_dataclass(payload):

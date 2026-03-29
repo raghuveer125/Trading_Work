@@ -84,6 +84,9 @@ kafka:
     market_vix:           "market.vix"
     market_futures:       "market.futures"
     market_validated:     "market.validated"
+    market_validated_ticks: "market.validated.ticks"
+    market_validated_candles: "market.validated.candles"
+    market_validated_options: "market.validated.options"
     signals_raw:          "signals.raw"
     signals_validated:    "signals.validated"
     orders_new:           "orders.new"
@@ -93,6 +96,10 @@ kafka:
     risk_breach:          "risk.breach"
     audit_log:            "audit.log"
     system_heartbeat:     "system.heartbeat"
+    market_rejected:      "market.rejected"
+    market_rejected_ticks: "market.rejected.ticks"
+    market_rejected_candles: "market.rejected.candles"
+    market_rejected_options: "market.rejected.options"
 
 redis:
   host: "localhost"
