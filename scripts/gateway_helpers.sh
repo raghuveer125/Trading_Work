@@ -9,6 +9,7 @@
 #   bdts_local_status   # shows infra status
 #   bdts_local_run      # one-command infra + app (foreground)
 #   bdts_preflight      # infra/app readiness checks
+#   bdts_stop_api       # stop running BDTS API on port 8000
 #   bdts_set_fyers_token [token]   # auto-update FYERS_ACCESS_TOKEN in .env
 #   bdts_auth_sync                 # read token from clipboard -> .env -> auth check
 #   bdts_token          # sets BDTS_TOKEN variable
@@ -17,6 +18,7 @@
 #   bdts_resume "resume"
 
 BDTS_ROOT="/Users/raghuveersingh.choudhari/Documents/Bhoomi_Daksh_Trading"
+BDTS_ENV_FILE="${BDTS_ENV_FILE:-.env}"
 
 bdts_bootstrap() {
   (
@@ -24,7 +26,7 @@ bdts_bootstrap() {
     cd "$BDTS_ROOT"
     source .venv/bin/activate
     set -a
-    source .env
+    source "$BDTS_ENV_FILE"
     set +a
     echo "BDTS bootstrap complete."
   )
@@ -36,7 +38,7 @@ bdts_start() {
     cd "$BDTS_ROOT"
     source .venv/bin/activate
     set -a
-    source .env
+    source "$BDTS_ENV_FILE"
     set +a
     uvicorn bdts.api.app:create_app --factory --host 127.0.0.1 --port 8000
   )
@@ -46,7 +48,7 @@ bdts_token() {
   cd "$BDTS_ROOT"
   source .venv/bin/activate
   set -a
-  source .env
+  source "$BDTS_ENV_FILE"
   set +a
   export BDTS_TOKEN
   BDTS_TOKEN="$(
@@ -122,6 +124,11 @@ bdts_preflight() {
   bash scripts/local_stack.sh preflight
 }
 
+bdts_stop_api() {
+  cd "$BDTS_ROOT"
+  bash scripts/local_stack.sh stop-api
+}
+
 bdts_local_run() {
   cd "$BDTS_ROOT"
   bash scripts/local_stack.sh run
@@ -160,14 +167,15 @@ bdts_set_fyers_token() {
     return 1
   fi
 
-  python3 scripts/set_env_value.py --file .env --key FYERS_ACCESS_TOKEN --value "$new_token" >/dev/null
+  python3 scripts/set_env_value.py --file "$BDTS_ENV_FILE" --key FYERS_ACCESS_TOKEN --value "$new_token" >/dev/null
   export FYERS_ACCESS_TOKEN="$new_token"
   echo "FYERS_ACCESS_TOKEN updated in .env"
 }
 
 bdts_auth_sync() {
   bdts_set_fyers_token "${1:-}" || return 1
-  echo "Token synced. Restart API to apply new token:"
-  echo "  Ctrl+C (where API runs), then run: bdts_local_run"
-  echo "After restart, run: bdts_auth_health"
+  bdts_stop_api >/dev/null 2>&1 || true
+  echo "Token synced and any old BDTS API process was stopped."
+  echo "Run: bdts_local_run"
+  echo "Then verify with: bdts_auth_health"
 }
