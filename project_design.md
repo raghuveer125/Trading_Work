@@ -433,7 +433,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 4c | DB Writer | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Non-blocking buffered DB writer + topic router + dedupe/idempotency + sink contract tests completed (148/148 tests passing). |
 | 5 | Strategy Engine | 2 | ✅ DONE | 2026-03-28 | 2026-03-28 | Hardened Layer 5 completed: runtime config reload, dynamic registry, deterministic A/B variants, explainability trace, config-driven confidence + dedupe/cooldown, and signals.raw publisher (156/156 tests passing). |
 | 6 | Strategy Lifecycle Manager | 2 | ✅ DONE | 2026-03-28 | 2026-03-28 | Stateful lifecycle governance completed: strict topic split, strategy states, cooldown/rate-limit/max-active guards, dynamic risk gating, conflict suppression, and audit-first publisher contracts (164/164 tests passing). |
-| 7 | Capital Allocation Layer | 2 | ⬜ NOT STARTED | — | — | — |
+| 7 | Capital Allocation Layer | 2 | ✅ DONE | 2026-03-29 | 2026-03-29 | Config-driven capital sizing completed: per-strategy/index/total caps, performance + risk-state multipliers, sized signal output to Layer 8, and audit-first publisher contract (172/172 tests passing). |
 | 8 | Risk Engine | 2 | ⬜ NOT STARTED | — | — | — |
 | 9 | Paper → Live Graduation Gate | 2 | ⬜ NOT STARTED | — | — | — |
 | 10 | Order Management System (OMS) | 3 | ⬜ NOT STARTED | — | — | — |
@@ -899,6 +899,38 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 7 Detail — Capital Allocation Layer ✅
+
+**Completed in this slice**
+- [x] Added canonical Layer 7 capital allocator (`CapitalAllocator`)
+- [x] Added runtime config manager + validation (`CapitalConfigManager`)
+- [x] Added config-driven budget controls:
+  - [x] total portfolio exposure cap
+  - [x] per-strategy exposure cap
+  - [x] per-index exposure cap
+  - [x] min/max allocation guardrails
+- [x] Added dynamic sizing multipliers:
+  - [x] confidence-based scaling
+  - [x] performance-state scaling (drawdown reduce / consistency boost)
+  - [x] risk-state scaling (`NORMAL` / `REDUCED` / `HALTED`)
+- [x] Added stateful exposure tracking with TTL and release events
+- [x] Added strict Layer 7 output contract:
+  - [x] sized signal stream for Layer 8: `market.<index>.signals.sized`
+  - [x] capital audit stream: `market.<index>.capital.audit`
+- [x] Added canonical publisher contract (`CapitalPublisher`)
+- [x] Added canonical Layer 7 tests (`tests/test_layer7_capital_allocator.py`)
+
+**Tests**
+- [x] Layer 7 tests: 8/8 passing
+- [x] Full regression suite: 172/172 passing after Layer 7 completion
+
+**DONE Criteria** ✅
+- [x] Layer 7 outputs sized signals only (no orders/execution)
+- [x] Capital decisions are deterministic, bounded, and explainable
+- [x] Over-allocation is blocked with explicit reason codes
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -945,6 +977,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-28 | Layer 5 consumes merged 4a + 4b snapshots with derivatives-aware scoring | Ensures signal decisions use both price and positioning context (Max Pain/Gamma/OI), improving explainability and reducing single-feature bias. |
 | 2026-03-28 | Layer 5 hardened as config-first registry with deterministic A/B + explainability trace | Enables runtime tuning and controlled experimentation without redeploy while keeping every emitted signal reproducible and debuggable. |
 | 2026-03-28 | Layer 6 enforces strict raw/validated/audit signal topic split with stateful lifecycle gates | Prevents policy ambiguity and gives deterministic governance (allow/block/shadow) with full traceability before downstream risk/execution layers. |
+| 2026-03-29 | Layer 7 capital sizing uses config-driven caps plus performance/risk multipliers | Keeps position sizing adaptive but bounded, ensuring consistent capital discipline before Layer 8 risk checks. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
