@@ -84,3 +84,30 @@ class FuturesFetcher:
 
     def fetch(self, index: str) -> FuturesSnapshot:
         return self._normalizer.normalize_futures(index=index, raw=self._connector.get_futures(index))
+
+
+class HistoryFetcher:
+    """
+    Batch historical fetcher for Layer 1 gap-fill and replay use cases.
+
+    Returns normalized quote-like snapshots from provider history rows.
+    """
+
+    def __init__(self, connector: FyersConnector, normalizer: DataNormalizer | None = None) -> None:
+        self._connector = connector
+        self._normalizer = normalizer or DataNormalizer()
+
+    def fetch_quotes(
+        self,
+        index: str,
+        symbol: str,
+        resolution: str = "1",
+        count: int = 100,
+    ) -> tuple[QuoteSnapshot, ...]:
+        rows = self._connector.get_history(symbol=symbol, resolution=resolution, count=count)
+        snapshots: list[QuoteSnapshot] = []
+        for row in rows:
+            payload: dict[str, Any] = dict(row)
+            payload.setdefault("symbol", symbol)
+            snapshots.append(self._normalizer.normalize_quote(index=index, raw=payload))
+        return tuple(snapshots)

@@ -6,9 +6,21 @@ Provides typed models, broker-facing fetchers, and payload normalization.
 
 from bdts.ingestion.fetchers import (
     FuturesFetcher,
+    HistoryFetcher,
     OptionChainFetcher,
     QuoteFetcher,
     VIXFetcher,
+)
+from bdts.ingestion.fyers_live import (
+    AuthManager,
+    FyersConnectorSettings,
+    HeartbeatPublisher,
+    LiveFyersConnector,
+    RetryManager,
+    SelfHealingFyersIngestionEngine,
+    TickNormalizer,
+    TickPublisher,
+    map_provider_error,
 )
 from bdts.ingestion.models import (
     FuturesSnapshot,
@@ -30,6 +42,16 @@ __all__ = [
     "OptionChainFetcher",
     "VIXFetcher",
     "FuturesFetcher",
+    "HistoryFetcher",
+    "FyersConnectorSettings",
+    "AuthManager",
+    "RetryManager",
+    "LiveFyersConnector",
+    "TickNormalizer",
+    "TickPublisher",
+    "HeartbeatPublisher",
+    "SelfHealingFyersIngestionEngine",
+    "map_provider_error",
     "IngestionPipeline",
     "ValidatedPayload",
     "ValidatedMarketBundle",

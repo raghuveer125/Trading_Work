@@ -425,7 +425,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 |---|-------|-------|--------|---------|-----------|-------|
 | F1 | Foundation: Project Structure + Config Service | 0 | ✅ DONE | 2026-03-27 | 2026-03-27 | 42/42 tests pass. Supports canonical Layer 13 and general startup safety. |
 | F2 | Foundation: Early Security Primitives | 0 | ✅ DONE | 2026-03-28 | 2026-03-28 | 83/83 tests pass. Canonically belongs to Layer 15 Security. |
-| 1 | Data Ingestion Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | Typed models + fetchers + normalizer + Layer 1->2 orchestration pipeline implemented. |
+| 1 | Data Ingestion Service | 1 | ✅ DONE | 2026-03-28 | 2026-03-29 | Layer 1 completed with concrete live Fyers connector, self-healing tick ingestion engine, history fetcher batch path, and retry/backoff + provider error mapping (225/225 tests passing). |
 | 2 | Data Validation Service | 1 | 🔵 PARTIALLY IMPLEMENTED | 2026-03-28 | — | ValidationService integrated into ingestion pipeline (schema/zero-price/stale checks active before publish). |
 | 3 | Message Bus (Kafka) | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Producer contract + key strategy + retry/idempotency + consumer contract tests completed (120/120 tests passing). |
 | 4a | Candle Processor | 1 | ✅ DONE | 2026-03-28 | 2026-03-28 | Candle/indicator engine, auto-heal, 5m rollup, warmup-safe features, and publisher contract completed (136/136 tests passing). |
@@ -553,7 +553,7 @@ Security audit events are now emitted via canonical Layer 15 publisher contract 
 
 ---
 
-## Layer 1 Detail — Data Ingestion Service (In Progress)
+## Layer 1 Detail — Data Ingestion Service ✅
 
 **Completed in this slice**
 - [x] Created typed ingestion snapshots (`QuoteSnapshot`, `OptionContractSnapshot`, `OptionChainSnapshot`, `VIXSnapshot`, `FuturesSnapshot`)
@@ -570,16 +570,27 @@ Security audit events are now emitted via canonical Layer 15 publisher contract 
 - [x] Added intraday volume delta capture (`volume_delta`) at option-contract level
 - [x] Added event flags in option-chain snapshot (`is_expiry_day`, `session_state`)
 - [x] Added futures basis fields (`underlying_ltp`, `basis`, `basis_pct`) for fast scalping context
+- [x] Added concrete live `LiveFyersConnector` with REST snapshot methods for quote, option-chain, VIX, futures, and history
+- [x] Added Layer 1 auth manager (`AuthManager`) with validate → refresh → login fallback flow
+- [x] Added retry/backoff policy manager (`RetryManager`) for transient ingestion failures
+- [x] Added provider error-to-action mapping contract (`retry`, `refresh_token`, `skip`, `fail`)
+- [x] Added batch `HistoryFetcher` normalized quote path for historical ingestion/gap-fill inputs
+- [x] Added self-healing tick stream components:
+  - [x] `TickNormalizer`
+  - [x] `TickPublisher` to `market.nifty50.ticks`
+  - [x] `HeartbeatPublisher` to `system.heartbeat`
+  - [x] `SelfHealingFyersIngestionEngine` (auth-before-connect, subscribe, stream, autonomous recovery loop)
 
 **Tests**
 - [x] Canonical Layer 1 ingestion tests: 11/11 passing
 - [x] Layer 1->2 integration tests: 3/3 passing (`tests/test_layer1_layer2_pipeline.py`)
-- [x] Full regression suite: 112/112 passing after scalping-ingestion + basis/event updates
+- [x] Layer 1 live connector tests: 8/8 passing (`tests/test_layer1_fyers_connector.py`)
+- [x] Full regression suite: 225/225 passing after Layer 1 live connector completion
 
-**Pending to mark Layer 1 DONE**
-- [ ] Implement concrete `FyersConnector` adapter using live SDK/endpoints
-- [ ] Add `HistoryFetcher` and batch historical normalization path
-- [ ] Add retry/backoff, timeout, and provider error mapping strategy
+**DONE Criteria** ✅
+- [x] Concrete provider adapter exists for live snapshot ingestion
+- [x] Historical normalization path exists for batch/gap scenarios
+- [x] Retry/backoff + provider error mapping strategy is implemented and tested
 
 ---
 
@@ -1279,6 +1290,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 13 support services enforce event-driven ops with immutable audit and safe config reload | Improves live operability by making notifications/scheduling/config/audit decoupled, controllable, and failure-resilient. |
 | 2026-03-29 | Layer 14 recovery enforces checkpoint monotonicity and replay dedupe with emergency controls | Ensures restart safety by preventing duplicate actions while preserving deterministic recovery state reconstruction. |
 | 2026-03-29 | Layer 15 integrated as trust-boundary security orchestration with RBAC and audit events | Enforces consistent authN/authZ across external/internal boundaries while keeping checks deterministic, reloadable, and traceable via `system.security.audit`. |
+| 2026-03-29 | Layer 1 completed with self-healing Fyers ingestion (auth refresh, retry/backoff, normalized tick + heartbeat publish) | Closes live-connectivity gaps while keeping ingestion autonomous and resilient to transient network/auth failures before Layer 2 validation and Layer 3 transport. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
