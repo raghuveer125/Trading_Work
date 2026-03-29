@@ -446,7 +446,7 @@ PHASE 6 — INTERFACE           Layer 20      (API Gateway + Frontend)
 | 17 | Observability | 5 | ✅ DONE | 2026-03-29 | 2026-03-29 | Observability stack completed: metrics aggregation, health-state model, severity alerts with dedupe/throttle, and observability publisher contracts (240/240 tests passing). |
 | 18 | Model / Strategy Performance Tracker | 5 | ✅ DONE | 2026-03-29 | 2026-03-29 | Performance tracker completed: per-strategy/variant daily summaries, config-driven degradation detection, and performance summary/degradation publishers (244/244 tests passing). |
 | 19 | Auth Layer (Fyers) | 5 | ✅ DONE | 2026-03-29 | 2026-03-29 | Fyers auth lifecycle completed: token refresh/login flow, `/health/auth` contract, trading-halt alert path, Redis token-store contract, and pre-market 08:50 IST login trigger (251/251 tests passing). |
-| 20 | API Gateway + Frontend | 6 | ⬜ NOT STARTED | — | — | — |
+| 20 | API Gateway + Frontend | 6 | ✅ DONE | 2026-03-29 | 2026-03-29 | Layer 20 gateway completed with JWT/RBAC-protected control APIs, auth-health endpoint, and live WebSocket snapshot stream contract (256/256 tests passing). |
 
 **Status Legend:**
 - ⬜ NOT STARTED
@@ -1371,6 +1371,39 @@ Transform raw tick streams into continuous event-time candles and config-driven 
 
 ---
 
+## Layer 20 Detail — API Gateway + Frontend Backend ✅
+
+**Completed in this slice**
+- [x] Added canonical Layer 20 FastAPI app factory (`create_app`) in `bdts.api`
+- [x] Added external API security enforcement:
+  - [x] JWT bearer authentication
+  - [x] Layer 15 RBAC action checks (`VIEW_DASHBOARD`, `VIEW_METRICS`, `LIFECYCLE_CONTROL`)
+  - [x] API rate-limit behavior inherited through `SecurityLayer`
+- [x] Added gateway health endpoints:
+  - [x] `GET /health`
+  - [x] `GET /health/auth` (Layer 19 auth health passthrough)
+- [x] Added control endpoints for operator workflows:
+  - [x] `POST /api/v1/system/control/pause`
+  - [x] `POST /api/v1/system/control/resume`
+  - [x] `GET /api/v1/system/status`
+- [x] Added performance read endpoint:
+  - [x] `GET /api/v1/performance/latest`
+- [x] Added live WebSocket contract:
+  - [x] `GET /ws/live?token=<jwt>`
+  - [x] initial snapshot payload + ping/pong
+- [x] Added canonical Layer 20 tests (`tests/test_layer20_api_gateway.py`)
+
+**Tests**
+- [x] Layer 20 tests: 5/5 passing
+- [x] Full regression suite: 256/256 passing after Layer 20 completion
+
+**DONE Criteria** ✅
+- [x] One secure gateway surface exists for operator/dashboard access
+- [x] Control actions are role-protected and auditable through security layer
+- [x] Live read path is available over WebSocket for frontend/dashboard integration
+
+---
+
 ## Layer Separation Rule (Mandatory)
 
 To keep the system scalable and debuggable, Kafka and signal detection must remain separate:
@@ -1432,6 +1465,7 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 17 implemented with metric aggregation + health-state + alert dedupe/throttle controls | Improves production operability by surfacing latency/throughput/error/lag and reducing alert fatigue while keeping observability deterministic and decoupled. |
 | 2026-03-29 | Layer 18 implemented with per-strategy daily scoring + config-driven degradation alerts | Enables continuous strategy quality governance by detecting performance drift early without coupling tracker logic to execution/risk decisions. |
 | 2026-03-29 | Layer 19 implemented with auth lifecycle + Redis token-store contract + 08:50 IST pre-market trigger | Ensures broker token continuity and explicit halt-on-invalid behavior so market connectivity failures become deterministic, observable, and recoverable. |
+| 2026-03-29 | Layer 20 implemented as JWT/RBAC-protected FastAPI gateway with live WebSocket contract | Provides a single secure operator interface surface while preserving strict separation from core strategy/risk/execution business logic. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |

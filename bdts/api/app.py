@@ -1,0 +1,190 @@
+"""
+Canonical Layer 20: API Gateway + Frontend backend contract.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel
+
+from bdts.auth import FyersAuthService
+from bdts.security import SecurityLayer
+
+
+class _NoopAuthClient:
+    def validate_token(self, access_token: str) -> bool:
+        _ = access_token
+        return True
+
+    def refresh_token(self, refresh_token: str | None):
+        _ = refresh_token
+        return None
+
+    def login(self):
+        return None
+
+
+class _NoopTokenStore:
+    def read(self) -> dict[str, Any] | None:
+        return {
+            "access_token": "stub",
+            "refresh_token": "",
+            "expires_at": (datetime.now(timezone.utc).replace(microsecond=0).isoformat()),
+        }
+
+    def write(self, token_data: dict[str, Any], ttl_seconds: int) -> None:
+        _ = token_data
+        _ = ttl_seconds
+
+
+@dataclass
+class GatewayState:
+    trading_paused: bool = False
+    pause_reason: str = ""
+    paused_at: str = ""
+    latest_performance: dict[str, Any] = field(default_factory=dict)
+
+
+class PauseRequest(BaseModel):
+    reason: str = "manual_pause"
+
+
+class ResumeRequest(BaseModel):
+    reason: str = "manual_resume"
+
+
+def create_app(
+    *,
+    security_layer: SecurityLayer | None = None,
+    auth_service: FyersAuthService | None = None,
+    state: GatewayState | None = None,
+) -> FastAPI:
+    app = FastAPI(title="BDTS API Gateway", version="1.0.0")
+    app_state = state or GatewayState()
+    sec = security_layer or SecurityLayer({"trust_boundaries": {"external_enforce_ip_whitelist": False}})
+    auth = auth_service or FyersAuthService(auth_client=_NoopAuthClient(), token_store=_NoopTokenStore())
+
+    def _extract_bearer(request: Request) -> str:
+        authz = request.headers.get("authorization", "").strip()
+        if not authz.lower().startswith("bearer "):
+            raise HTTPException(status_code=401, detail="missing bearer token")
+        return authz[7:].strip()
+
+    def _authorize(action: str) -> Callable[[Request], dict[str, Any]]:
+        def _dep(request: Request) -> dict[str, Any]:
+            token = _extract_bearer(request)
+            client_ip = request.client.host if request.client else "127.0.0.1"
+            decision = sec.authorize_external(
+                jwt_token=token,
+                client_ip=client_ip,
+                action=action,
+                resource=request.url.path,
+            )
+            if not decision.allowed:
+                raise HTTPException(status_code=403, detail=decision.reason)
+            return decision.audit_event
+
+        return _dep
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        return {
+            "service": "bdts_api_gateway",
+            "status": "ok",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+
+    @app.get("/health/auth")
+    def health_auth() -> dict[str, Any]:
+        return auth.health()
+
+    @app.get("/api/v1/system/status")
+    def system_status(_: dict[str, Any] = Depends(_authorize("VIEW_DASHBOARD"))) -> dict[str, Any]:
+        return {
+            "trading_paused": app_state.trading_paused,
+            "pause_reason": app_state.pause_reason,
+            "paused_at": app_state.paused_at,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "layers_complete_through": 19,
+        }
+
+    @app.post("/api/v1/system/control/pause")
+    def pause_trading(
+        body: PauseRequest,
+        _: dict[str, Any] = Depends(_authorize("LIFECYCLE_CONTROL")),
+    ) -> dict[str, Any]:
+        app_state.trading_paused = True
+        app_state.pause_reason = body.reason
+        app_state.paused_at = datetime.now(timezone.utc).isoformat()
+        return {
+            "ok": True,
+            "trading_paused": True,
+            "reason": body.reason,
+            "timestamp": app_state.paused_at,
+        }
+
+    @app.post("/api/v1/system/control/resume")
+    def resume_trading(
+        body: ResumeRequest,
+        _: dict[str, Any] = Depends(_authorize("LIFECYCLE_CONTROL")),
+    ) -> dict[str, Any]:
+        app_state.trading_paused = False
+        app_state.pause_reason = body.reason
+        app_state.paused_at = ""
+        return {
+            "ok": True,
+            "trading_paused": False,
+            "reason": body.reason,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+
+    @app.get("/api/v1/performance/latest")
+    def performance_latest(_: dict[str, Any] = Depends(_authorize("VIEW_METRICS"))) -> dict[str, Any]:
+        return {
+            "latest": dict(app_state.latest_performance),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+
+    @app.websocket("/ws/live")
+    async def ws_live(websocket: WebSocket, token: str = Query(default="")) -> None:
+        await websocket.accept()
+        if not token:
+            await websocket.send_json({"type": "error", "reason": "missing token"})
+            await websocket.close(code=1008)
+            return
+        decision = sec.authorize_external(
+            jwt_token=token,
+            client_ip=websocket.client.host if websocket.client else "127.0.0.1",
+            action="VIEW_DASHBOARD",
+            resource="/ws/live",
+        )
+        if not decision.allowed:
+            await websocket.send_json({"type": "error", "reason": decision.reason})
+            await websocket.close(code=1008)
+            return
+
+        await websocket.send_json(
+            {
+                "type": "snapshot",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "payload": {
+                    "trading_paused": app_state.trading_paused,
+                    "pause_reason": app_state.pause_reason,
+                    "latest_performance": app_state.latest_performance,
+                },
+            }
+        )
+        try:
+            while True:
+                message = await websocket.receive_text()
+                if message.lower() == "ping":
+                    await websocket.send_json({"type": "pong", "timestamp": datetime.now(timezone.utc).isoformat()})
+                else:
+                    await websocket.send_json({"type": "ack", "message": message})
+        except WebSocketDisconnect:
+            return
+
+    return app
