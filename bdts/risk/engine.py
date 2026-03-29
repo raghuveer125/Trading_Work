@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from bdts.runtime.mode import current_run_mode
+
 
 def _parse_ts(value: str | datetime) -> datetime:
     if isinstance(value, datetime):
@@ -233,7 +235,7 @@ class RiskEngine:
             if self._kill_switch_reason:
                 reasons.append(self._kill_switch_reason)
 
-        age = (datetime.now(timezone.utc) - ts).total_seconds()
+        age = (self._evaluation_now(ts) - ts).total_seconds()
         if confidence < cfg.min_confidence:
             reasons.append("LOW_CONFIDENCE")
         if age > cfg.max_signal_age_seconds:
@@ -384,6 +386,11 @@ class RiskEngine:
             if "OI_SPIKE" in signals:
                 return "OI_SPIKE"
         return None
+
+    def _evaluation_now(self, ts: datetime) -> datetime:
+        if current_run_mode() in {"REPLAY", "SIMULATION"}:
+            return ts + timedelta(seconds=1)
+        return datetime.now(timezone.utc)
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:

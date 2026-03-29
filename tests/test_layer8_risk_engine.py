@@ -70,6 +70,13 @@ class TestLayer8RiskEngine:
         assert "LOW_CONFIDENCE" in out[0].reasons
         assert "STALE_SIGNAL" in out[0].reasons
 
+    def test_replay_mode_does_not_mark_historical_signal_stale(self, monkeypatch):
+        monkeypatch.setenv("RUN_MODE", "REPLAY")
+        eng = RiskEngine()
+        out = eng.process_event(_sized_signal(ts=_iso(16)))
+        assert out[0].decision == "PASS"
+        assert "STALE_SIGNAL" not in out[0].reasons
+
     def test_blocks_on_kill_switch_daily_loss(self):
         eng = RiskEngine()
         eng.process_event({"stream": "pnl_update", "payload": {"day_pnl_inr": -6000}})
@@ -140,4 +147,3 @@ class TestLayer8Publisher:
         block_topics = [r.topic for r in producer.records]
         assert "market.nifty50.risk.breach" in block_topics
         assert "market.nifty50.signals.audit" in block_topics
-

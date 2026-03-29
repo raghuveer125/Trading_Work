@@ -14,6 +14,7 @@ from bdts.core import ConfigService
 from bdts.kafka import ConfluentKafkaProducer, KafkaTopicMapper
 from bdts.lifecycle import LifecyclePublisher, StrategyLifecycleManager
 from bdts.processors import AutoHealingCandleProcessor, Candle, CandleBuilder, Tick, ema, rsi
+from bdts.risk import RiskEngine, RiskPublisher, default_layer8_config
 from bdts.runtime.mode import current_run_mode
 from bdts.strategy import StrategyEngine, StrategySignalPublisher
 from bdts.validation import SchemaValidationRouter
@@ -529,4 +530,85 @@ def run_capital_worker(
         "processed": processed,
         "decisions_published": decisions_published,
         "sized_published": sized_published,
+    }
+
+
+def run_risk_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    max_messages: int | None = None,
+    producer_factory: Callable[[dict[str, Any]], Any] = ConfluentKafkaProducer,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer8-risk",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = producer_factory({"bootstrap.servers": bootstrap_servers})
+    publisher = RiskPublisher(producer)
+    engine = RiskEngine(default_layer8_config())
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    decisions_published = 0
+    approved_published = 0
+    breach_published = 0
+    consumer.subscribe(["market.nifty50.signals.sized"])
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                continue
+            if msg.error():
+                continue
+            payload = json.loads(msg.value().decode("utf-8"))
+            index = str(payload.get("index", "NIFTY50")).strip() or "NIFTY50"
+            event = {
+                "index": index,
+                "stream": "signal_sized",
+                "collected_at": str(payload.get("timestamp", "")),
+                "payload": payload,
+            }
+            decisions = engine.process_event(event)
+            if decisions:
+                decisions_published += publisher.publish_many(decisions)
+                approved_published += sum(1 for decision in decisions if decision.decision == "PASS" and decision.approved_signal)
+                breach_published += sum(1 for decision in decisions if decision.decision == "BLOCK" and decision.breach_event)
+            processed += 1
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "worker": "layer8_risk",
+                            "processed": processed,
+                            "decisions_published": decisions_published,
+                            "approved_published": approved_published,
+                            "breach_published": breach_published,
+                        }
+                    )
+                )
+            if max_messages is not None and processed >= max_messages:
+                break
+    finally:
+        consumer.close()
+        flush = getattr(producer, "flush", None)
+        if callable(flush):
+            flush()
+    return {
+        "ok": True,
+        "processed": processed,
+        "decisions_published": decisions_published,
+        "approved_published": approved_published,
+        "breach_published": breach_published,
     }
