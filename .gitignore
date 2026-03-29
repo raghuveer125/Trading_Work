@@ -9,3 +9,10 @@ venv/
 # Test/cache tooling
 .pytest_cache/
 .mypy_cache/
+
+# Sensitive data
+.env/
+.env
+.env1
+.env.*
+.environments
