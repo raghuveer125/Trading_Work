@@ -440,6 +440,7 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     lifecycle_active = bool(background_runners.get("layer6_lifecycle"))
     capital_active = bool(background_runners.get("layer7_capital"))
     risk_active = bool(background_runners.get("layer8_risk"))
+    oms_active = bool(background_runners.get("layer10_oms"))
     status: dict[str, dict[str, str]] = {}
     for layer in range(1, 21):
         status[str(layer)] = {
@@ -484,6 +485,10 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     status["8"] = {
         "state": "ACTIVE" if risk_active else "IMPLEMENTED_ONLY",
         "note": "risk worker consuming sized signals and publishing approved or breach events" if risk_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["10"] = {
+        "state": "ACTIVE" if oms_active else "IMPLEMENTED_ONLY",
+        "note": "oms worker consuming risk-approved signals and publishing order events" if oms_active else "code exists but not started as a dedicated runtime worker",
     }
     status["19"] = {
         "state": "ACTIVE",

@@ -48,7 +48,7 @@ def test_ensure_bootstrap_topics_creates_missing_topics():
 
 
 def test_layer_status_marks_watchlist_runner_active():
-    result = layer_status({"watchlist_ingestion": True, "layer2_validation": True, "layer4a_candles": True, "layer5_strategy": True, "layer6_lifecycle": True, "layer7_capital": True, "layer8_risk": True})
+    result = layer_status({"watchlist_ingestion": True, "layer2_validation": True, "layer4a_candles": True, "layer5_strategy": True, "layer6_lifecycle": True, "layer7_capital": True, "layer8_risk": True, "layer10_oms": True})
     assert result["1"]["state"] == "ACTIVE"
     assert result["2"]["state"] == "ACTIVE"
     assert result["4"]["state"] == "ACTIVE"
@@ -56,6 +56,7 @@ def test_layer_status_marks_watchlist_runner_active():
     assert result["6"]["state"] == "ACTIVE"
     assert result["7"]["state"] == "ACTIVE"
     assert result["8"]["state"] == "ACTIVE"
+    assert result["10"]["state"] == "ACTIVE"
     assert result["20"]["state"] == "ACTIVE"
 
 
@@ -136,6 +137,7 @@ def test_build_validation_report_requires_full_chain_for_pass(monkeypatch):
                     "layer6_lifecycle": True,
                     "layer7_capital": True,
                     "layer8_risk": True,
+                    "layer10_oms": True,
                 },
                 run_mode="REPLAY",
             ),
@@ -153,6 +155,7 @@ def test_build_validation_report_requires_full_chain_for_pass(monkeypatch):
             "market.nifty50.signals.validated": 1,
             "market.nifty50.signals.sized": 1,
             "market.nifty50.signals.risk_validated": 1,
+            "market.nifty50.orders.events": 2,
         },
         error_scanner=lambda cfg: {  # noqa: ARG005
             "total_errors": 0,
@@ -160,7 +163,7 @@ def test_build_validation_report_requires_full_chain_for_pass(monkeypatch):
             "by_error_code": {},
         },
     )
-    assert report["validation_result"] == "PARTIAL"
+    assert report["validation_result"] == "PASS"
 
 
 def test_render_validation_summary_contains_result():

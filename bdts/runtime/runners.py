@@ -14,6 +14,7 @@ from bdts.runtime.pipeline_workers import (
     run_capital_worker,
     run_candle_worker,
     run_lifecycle_worker,
+    run_oms_worker,
     run_risk_worker,
     run_strategy_worker,
     run_validation_worker,
@@ -84,6 +85,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                     emit_output=False,
                 ),
             ),
+            BackgroundRunnerSpec(
+                name="layer10_oms",
+                target=lambda stop_requested: run_oms_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
         )
     if run_mode == "SIMULATION":
         return (
@@ -137,6 +145,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
                     emit_output=False,
                 ),
             ),
+            BackgroundRunnerSpec(
+                name="layer10_oms",
+                target=lambda stop_requested: run_oms_worker(
+                    stop_requested=stop_requested,
+                    emit_output=False,
+                ),
+            ),
         )
     return (
         BackgroundRunnerSpec(
@@ -184,6 +199,13 @@ def default_runner_specs() -> tuple[BackgroundRunnerSpec, ...]:
         BackgroundRunnerSpec(
             name="layer8_risk",
             target=lambda stop_requested: run_risk_worker(
+                stop_requested=stop_requested,
+                emit_output=False,
+            ),
+        ),
+        BackgroundRunnerSpec(
+            name="layer10_oms",
+            target=lambda stop_requested: run_oms_worker(
                 stop_requested=stop_requested,
                 emit_output=False,
             ),

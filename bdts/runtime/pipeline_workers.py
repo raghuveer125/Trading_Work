@@ -13,6 +13,7 @@ from bdts.capital import CapitalAllocator, CapitalPublisher, default_layer7_conf
 from bdts.core import ConfigService
 from bdts.kafka import ConfluentKafkaProducer, KafkaTopicMapper
 from bdts.lifecycle import LifecyclePublisher, StrategyLifecycleManager
+from bdts.oms import OMSPublisher, OrderManagementSystem, default_layer10_config
 from bdts.processors import AutoHealingCandleProcessor, Candle, CandleBuilder, Tick, ema, rsi
 from bdts.risk import RiskEngine, RiskPublisher, default_layer8_config
 from bdts.runtime.mode import current_run_mode
@@ -151,7 +152,13 @@ class StrategyRuntimeAdapter:
             "payload": _build_oi_payload(candle_payload),
         }
         self._engine.process_market_event(feature_event)
-        return self._engine.process_market_event(oi_event)
+        signals = self._engine.process_market_event(oi_event)
+        close = float(candle_payload["close"])
+        for signal in signals:
+            signal.context.setdefault("ltp", close)
+            signal.context.setdefault("price", close)
+            signal.context.setdefault("close", close)
+        return signals
 
 
 def serialize_candle(candle: Candle) -> dict[str, Any]:
@@ -189,6 +196,7 @@ def _build_feature_payload(candle_payload: dict[str, Any], history: list[dict[st
         "symbol": str(candle_payload["symbol"]),
         "strike": strike,
         "option_type": option_type,
+        "ltp": close,
         "open": open_,
         "high": float(candle_payload["high"]),
         "low": float(candle_payload["low"]),
@@ -611,4 +619,85 @@ def run_risk_worker(
         "decisions_published": decisions_published,
         "approved_published": approved_published,
         "breach_published": breach_published,
+    }
+
+
+def run_oms_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    max_messages: int | None = None,
+    producer_factory: Callable[[dict[str, Any]], Any] = ConfluentKafkaProducer,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer10-oms",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = producer_factory({"bootstrap.servers": bootstrap_servers})
+    publisher = OMSPublisher(producer)
+    oms = OrderManagementSystem(default_layer10_config())
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    order_events_published = 0
+    position_events_published = 0
+    audit_events_published = 0
+    consumer.subscribe(["market.nifty50.signals.risk_validated"])
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                continue
+            if msg.error():
+                continue
+            payload = json.loads(msg.value().decode("utf-8"))
+            index = str(payload.get("index", "NIFTY50")).strip() or "NIFTY50"
+            event = {
+                "index": index,
+                "stream": "signal_risk_validated",
+                "collected_at": str(payload.get("timestamp", "")),
+                "payload": payload,
+            }
+            result = oms.process_event(event)
+            publisher.publish_result(index, result)
+            order_events_published += len(result.order_events)
+            position_events_published += len(result.position_events)
+            audit_events_published += len(result.audit_events)
+            processed += 1
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "worker": "layer10_oms",
+                            "processed": processed,
+                            "order_events_published": order_events_published,
+                            "position_events_published": position_events_published,
+                            "audit_events_published": audit_events_published,
+                        }
+                    )
+                )
+            if max_messages is not None and processed >= max_messages:
+                break
+    finally:
+        consumer.close()
+        flush = getattr(producer, "flush", None)
+        if callable(flush):
+            flush()
+    return {
+        "ok": True,
+        "processed": processed,
+        "order_events_published": order_events_published,
+        "position_events_published": position_events_published,
+        "audit_events_published": audit_events_published,
     }
