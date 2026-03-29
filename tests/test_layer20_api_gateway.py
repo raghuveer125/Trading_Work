@@ -3,6 +3,8 @@ Layer 20 tests — API Gateway + Frontend backend contract.
 """
 from __future__ import annotations
 
+import base64
+import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
@@ -68,6 +70,26 @@ def test_health_endpoints():
     a = client.get("/health/auth")
     assert a.status_code == 200
     assert a.json()["endpoint"] == "/health/auth"
+
+
+def _make_unsigned_jwt(expiry: datetime) -> str:
+    header = {"alg": "none", "typ": "JWT"}
+    payload = {"exp": int(expiry.timestamp())}
+    h = base64.urlsafe_b64encode(json.dumps(header).encode()).decode().rstrip("=")
+    p = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    return f"{h}.{p}.x"
+
+
+def test_default_auth_health_uses_env_fyers_token(monkeypatch):
+    token = _make_unsigned_jwt(datetime.now(timezone.utc) + timedelta(minutes=15))
+    monkeypatch.setenv("FYERS_ACCESS_TOKEN", token)
+    app = create_app()
+    client = TestClient(app)
+    res = client.get("/health/auth")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "healthy"
+    assert body["has_access_token"] is True
 
 
 def test_system_status_requires_jwt():

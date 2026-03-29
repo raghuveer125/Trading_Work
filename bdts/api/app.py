@@ -3,6 +3,9 @@ Canonical Layer 20: API Gateway + Frontend backend contract.
 """
 from __future__ import annotations
 
+import base64
+import json
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -16,8 +19,10 @@ from bdts.security import SecurityLayer
 
 class _NoopAuthClient:
     def validate_token(self, access_token: str) -> bool:
-        _ = access_token
-        return True
+        exp = _extract_jwt_expiry(access_token)
+        if exp is None:
+            return False
+        return exp > datetime.now(timezone.utc)
 
     def refresh_token(self, refresh_token: str | None):
         _ = refresh_token
@@ -28,16 +33,39 @@ class _NoopAuthClient:
 
 
 class _NoopTokenStore:
-    def read(self) -> dict[str, Any] | None:
-        return {
-            "access_token": "stub",
+    def __init__(self) -> None:
+        token = os.environ.get("FYERS_ACCESS_TOKEN", "").strip()
+        expiry = _extract_jwt_expiry(token)
+        expires_at = expiry if expiry is not None else datetime.now(timezone.utc)
+        self._token_data = {
+            "access_token": token,
             "refresh_token": "",
-            "expires_at": (datetime.now(timezone.utc).replace(microsecond=0).isoformat()),
+            "expires_at": expires_at.isoformat(),
         }
 
+    def read(self) -> dict[str, Any] | None:
+        return dict(self._token_data)
+
     def write(self, token_data: dict[str, Any], ttl_seconds: int) -> None:
-        _ = token_data
+        self._token_data = dict(token_data)
         _ = ttl_seconds
+
+
+def _extract_jwt_expiry(token: str) -> datetime | None:
+    parts = token.split(".")
+    if len(parts) < 2:
+        return None
+    payload = parts[1]
+    padding = "=" * (-len(payload) % 4)
+    try:
+        decoded = base64.urlsafe_b64decode(payload + padding)
+        data = json.loads(decoded.decode("utf-8"))
+    except Exception:
+        return None
+    exp = data.get("exp")
+    if not isinstance(exp, int):
+        return None
+    return datetime.fromtimestamp(exp, tz=timezone.utc)
 
 
 @dataclass
