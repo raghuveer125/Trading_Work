@@ -8,6 +8,7 @@ from bdts.runtime.pipeline_workers import (
     StrategyRuntimeAdapter,
     TickValidationRuntime,
     normalize_tick_payload,
+    run_lifecycle_worker,
 )
 
 
@@ -108,3 +109,65 @@ def test_strategy_runtime_adapter_emits_signal_from_candle():
     )
     assert len(signals) >= 1
     assert signals[0].signal_type in {"BUY", "SELL"}
+
+
+def test_run_lifecycle_worker_publishes_validated_signal(monkeypatch):
+    messages = [
+        {
+            "timestamp": datetime(2026, 3, 29, 9, 16, tzinfo=UTC).isoformat(),
+            "strategy_name": "derivatives_aware",
+            "variant_id": "v1",
+            "config_version": "layer5.v2",
+            "symbol": "NIFTY28MAR2622600CE",
+            "strike": 22600.0,
+            "option_type": "CE",
+            "signal_type": "BUY",
+            "confidence_score": 0.8,
+            "trace": {"inputs": {}, "rules_triggered": [], "scores": {}, "final_confidence": 0.8},
+            "tags": ["GAMMA_BREAKOUT"],
+        }
+    ]
+
+    class _FakeMsg:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def error(self):
+            return None
+
+        def value(self):
+            import json
+            return json.dumps(self._payload).encode("utf-8")
+
+    class _FakeConsumer:
+        def __init__(self, conf):  # noqa: ARG002
+            self._items = [_FakeMsg(payload) for payload in messages]
+
+        def subscribe(self, topics):  # noqa: ARG002
+            return None
+
+        def poll(self, timeout):  # noqa: ARG002
+            return self._items.pop(0) if self._items else None
+
+        def close(self):
+            return None
+
+    class _Cfg:
+        def get_str(self, key, default=""):
+            if key == "kafka.bootstrap_servers":
+                return "localhost:9092"
+            return default
+
+    producer = InMemoryProducer()
+    monkeypatch.setenv("BDTS_MODE", "paper")
+    monkeypatch.setattr("bdts.runtime.pipeline_workers.ConfigService", type("ConfigService", (), {"load": staticmethod(lambda: _Cfg())}))
+    monkeypatch.setitem(__import__("sys").modules, "confluent_kafka", type("M", (), {"Consumer": _FakeConsumer}))
+    result = run_lifecycle_worker(
+        stop_requested=lambda: False,
+        max_messages=1,
+        emit_output=False,
+        producer_factory=lambda conf: producer,  # type: ignore[arg-type]
+    )
+    assert result["validated_published"] == 1
+    topics = [record.topic for record in producer.records]
+    assert "market.nifty50.signals.validated" in topics

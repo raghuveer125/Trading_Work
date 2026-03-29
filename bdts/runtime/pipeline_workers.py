@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 
 from bdts.core import ConfigService
 from bdts.kafka import ConfluentKafkaProducer, KafkaTopicMapper
+from bdts.lifecycle import LifecyclePublisher, StrategyLifecycleManager
 from bdts.processors import AutoHealingCandleProcessor, Candle, CandleBuilder, Tick, ema, rsi
 from bdts.runtime.mode import current_run_mode
 from bdts.strategy import StrategyEngine, StrategySignalPublisher
@@ -376,3 +377,78 @@ def run_strategy_worker(
     finally:
         consumer.close()
     return {"ok": True, "processed": processed, "signals_published": signals_published}
+
+
+def run_lifecycle_worker(
+    *,
+    stop_requested: Callable[[], bool] | None = None,
+    emit_output: bool = False,
+    poll_timeout_seconds: float = 0.5,
+    max_messages: int | None = None,
+    producer_factory: Callable[[dict[str, Any]], Any] = ConfluentKafkaProducer,
+) -> dict[str, Any]:
+    load_dotenv(override=False)
+    os.environ.setdefault("BDTS_MODE", "paper")
+    cfg = ConfigService.load()
+    bootstrap_servers = cfg.get_str("kafka.bootstrap_servers", "localhost:9092")
+
+    from confluent_kafka import Consumer
+
+    consumer = Consumer(
+        {
+            "bootstrap.servers": bootstrap_servers,
+            "group.id": "bdts-layer6-lifecycle",
+            "auto.offset.reset": "earliest",
+        }
+    )
+    producer = producer_factory({"bootstrap.servers": bootstrap_servers})
+    publisher = LifecyclePublisher(producer)
+    manager = StrategyLifecycleManager()
+    stop_requested = stop_requested or (lambda: False)
+    processed = 0
+    validated_published = 0
+    decisions_published = 0
+    consumer.subscribe(["market.nifty50.signals.raw"])
+    try:
+        while not stop_requested():
+            msg = consumer.poll(poll_timeout_seconds)
+            if msg is None:
+                continue
+            if msg.error():
+                continue
+            payload = json.loads(msg.value().decode("utf-8"))
+            index = str(payload.get("index", "NIFTY50")).strip() or "NIFTY50"
+            event = {
+                "index": index,
+                "stream": "signal_raw",
+                "collected_at": str(payload.get("timestamp", "")),
+                "payload": payload,
+            }
+            decisions = manager.process_event(event)
+            if decisions:
+                publisher.publish_many(decisions)
+                decisions_published += len(decisions)
+                validated_published += sum(1 for decision in decisions if decision.decision == "ALLOW")
+            processed += 1
+            if emit_output:
+                print(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "worker": "layer6_lifecycle",
+                            "processed": processed,
+                            "decisions_published": decisions_published,
+                            "validated_published": validated_published,
+                        }
+                    )
+                )
+            if max_messages is not None and processed >= max_messages:
+                break
+    finally:
+        consumer.close()
+    return {
+        "ok": True,
+        "processed": processed,
+        "decisions_published": decisions_published,
+        "validated_published": validated_published,
+    }

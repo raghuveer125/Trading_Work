@@ -429,6 +429,7 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     validation_active = bool(background_runners.get("layer2_validation"))
     candles_active = bool(background_runners.get("layer4a_candles"))
     strategy_active = bool(background_runners.get("layer5_strategy"))
+    lifecycle_active = bool(background_runners.get("layer6_lifecycle"))
     status: dict[str, dict[str, str]] = {}
     for layer in range(1, 21):
         status[str(layer)] = {
@@ -461,6 +462,10 @@ def layer_status(background_runners: dict[str, Any], run_mode: str = "LIVE") -> 
     status["5"] = {
         "state": "ACTIVE" if strategy_active else "IMPLEMENTED_ONLY",
         "note": "strategy worker consuming candles and publishing raw signals" if strategy_active else "code exists but not started as a dedicated runtime worker",
+    }
+    status["6"] = {
+        "state": "ACTIVE" if lifecycle_active else "IMPLEMENTED_ONLY",
+        "note": "lifecycle worker consuming raw signals and publishing validated signals" if lifecycle_active else "code exists but not started as a dedicated runtime worker",
     }
     status["19"] = {
         "state": "ACTIVE",
