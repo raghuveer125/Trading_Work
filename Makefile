@@ -2,7 +2,7 @@
 # Bhoomi Daksh Trading System — Makefile
 # ─────────────────────────────────────────────────────────────────────────────
 
-.PHONY: install test paper live lint check-env clean
+.PHONY: install test paper live lint check-env clean infra-up infra-down infra-status preflight run-local
 
 PYTHON := python3
 PIP    := pip3
@@ -40,6 +40,21 @@ live: check-env
 	BDTS_MODE=live $(PYTHON) -m bdts.main
 
 start: paper
+
+infra-up:
+	bash scripts/local_stack.sh up
+
+infra-down:
+	bash scripts/local_stack.sh down
+
+infra-status:
+	bash scripts/local_stack.sh status
+
+preflight:
+	bash scripts/local_stack.sh preflight
+
+run-local:
+	bash scripts/local_stack.sh run
 
 # ── Quality ───────────────────────────────────────────────────────────────────
 

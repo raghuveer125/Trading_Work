@@ -1470,10 +1470,36 @@ This separation is a non-negotiable architecture rule for all future AI/develope
 | 2026-03-29 | Layer 19 implemented with auth lifecycle + Redis token-store contract + 08:50 IST pre-market trigger | Ensures broker token continuity and explicit halt-on-invalid behavior so market connectivity failures become deterministic, observable, and recoverable. |
 | 2026-03-29 | Layer 20 implemented as JWT/RBAC-protected FastAPI gateway with live WebSocket contract | Provides a single secure operator interface surface while preserving strict separation from core strategy/risk/execution business logic. |
 | 2026-03-29 | Added canonical runtime entrypoint (`python -m bdts.main`) for make-based startup | Closes operational gap so non-programmer usage can start paper/live mode with one command while preserving env/config/secrets startup guards. |
+| 2026-03-29 | Added one-command local runtime (`scripts/local_stack.sh`) with Docker infra + preflight checks | Simplifies non-programmer operation by starting Kafka/Redis/Postgres and app startup flow deterministically with explicit readiness validation. |
 | 2026-03-28 | TimescaleDB for candles | Purpose-built for time-series. 100× faster than flat files for backtesting queries. |
 | 2026-03-28 | Redis for live state | Sub-millisecond read/write. Replaces scattered JSON state files across old system. |
 | 2026-03-28 | Lottery options strategy | Deep OTM options (₹10–100 premium) in strong breakout regimes. Target 10× premium. Stop at −70%. |
 
 ---
+
+## Local Runtime (One Command)
+
+Use this for full local bring-up:
+
+1. `source scripts/gateway_helpers.sh`
+2. `bdts_local_run`
+
+This will start:
+- Kafka (Redpanda-compatible broker) on `127.0.0.1:9092`
+- Redis on `127.0.0.1:6379`
+- Postgres on `127.0.0.1:5432`
+- BDTS API on `127.0.0.1:8000`
+
+Additional helper commands:
+- `bdts_local_up`
+- `bdts_local_status`
+- `bdts_preflight`
+- `bdts_local_down`
+
+Equivalent Make targets:
+- `make infra-up`
+- `make infra-status`
+- `make preflight`
+- `make run-local`
 
 *End of document.*

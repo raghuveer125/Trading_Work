@@ -4,6 +4,11 @@
 #   source scripts/gateway_helpers.sh
 #   bdts_bootstrap
 #   bdts_start          # starts API server
+#   bdts_local_up       # starts Kafka/Redis/Postgres
+#   bdts_local_down     # stops Kafka/Redis/Postgres
+#   bdts_local_status   # shows infra status
+#   bdts_local_run      # one-command infra + app (foreground)
+#   bdts_preflight      # infra/app readiness checks
 #   bdts_token          # sets BDTS_TOKEN variable
 #   bdts_status
 #   bdts_pause "manual test"
@@ -94,4 +99,29 @@ bdts_resume() {
     -d "{\"reason\":\"${reason}\"}" \
     http://127.0.0.1:8000/api/v1/system/control/resume
   echo
+}
+
+bdts_local_up() {
+  cd "$BDTS_ROOT"
+  bash scripts/local_stack.sh up
+}
+
+bdts_local_down() {
+  cd "$BDTS_ROOT"
+  bash scripts/local_stack.sh down
+}
+
+bdts_local_status() {
+  cd "$BDTS_ROOT"
+  bash scripts/local_stack.sh status
+}
+
+bdts_preflight() {
+  cd "$BDTS_ROOT"
+  bash scripts/local_stack.sh preflight
+}
+
+bdts_local_run() {
+  cd "$BDTS_ROOT"
+  bash scripts/local_stack.sh run
 }
